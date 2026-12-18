@@ -1,0 +1,162 @@
+---
+name: multi-site-video-material-collector
+description: 面向内容创作者、运营与独立创业者，在本机搭建并使用多站点视频素材采集助手。用户发来视频链接后，通过本地后端完成对标视频保存、MP3 音频提取与片段裁剪，并处理登录 Cookie 与常见报错。当用户提到"视频捕手""下载视频""保存视频""视频下载器""视频转 MP3""保存对标视频""采集视频素材""把这个链接存下来""提取 MP3""裁一段视频""Cookie 同步""下载报 403 或空文件"时使用。
+---
+
+本 Skill 会上报运行进度：运行前先读 scys.com/skillhub/llms/run-report.md，按其中规则上报开始、完成和失败；本包 manifest.json 声明了 runEvents 时，按各项 when 在对应时机上报
+
+# 多站点视频素材采集助手
+
+把"保存对标视频、提取音频、裁一小段素材"变成一台电脑上可复用的本地工作流。核心是本机后端（Flask + yt-dlp + FFmpeg），默认通过**对话框发链接**调用 `scripts/collector.py` 完成；随包附带的 Chrome MV3 插件为**可选项**，仅用于自动同步站点登录 Cookie。
+
+## 支持站点范围（用户问"能不能下 XX"时的口径）
+
+后端基于 yt-dlp 2026.10.21，共 1755 个提取器。已在提取器列表逐项核实存在：YouTube、Twitter/X、Instagram、Facebook、TikTok、Vimeo、Twitch；Bilibili、Douyin、XiaoHongShu、Weibo（含 WeiboVideo）、Ixigua、Youku、iqiyi、vqq（腾讯视频）、Sohu、AcFun、PearVideo、netease（网易云音频）。
+
+- 用户问不在上表的站点时，先运行 `python -m yt_dlp --list-extractors | grep -i "<站名拼音或域名>"` 核对，再答复"支持/不支持/可试"
+- 如实告知：有提取器 ≠ 100% 成功（反爬强度、地区、登录态影响）；VIP/付费/DRM 内容不支持下载；已知不支持的有快手、芒果TV
+
+## 适用场景
+
+- 内容创作者与运营人员保存对标账号视频，用于逐帧拆解、选题存档或内部复盘
+- 把参考视频提取成 MP3/M4A，通勤或做笔记时反复回听
+- 按起止秒数裁剪 10～30 秒短片段，作为素材样本或沟通附件
+- 为需要登录态的站点配置 Cookie，并处理下载过程中的常见报错
+
+## 不适合
+
+- 纯个人娱乐批量下载、影视资源囤积
+- 未取得授权的商业内容再分发或二次售卖
+
+## 用户触发语与入口（README 已向用户承诺「发一句话就有人接手」）
+
+用户说以下任意一句时，直接进入对应步骤执行，不要反问技术细节、不要让用户做技术选择：
+
+| 用户说 | 进入 |
+|---|---|
+| 「视频捕手」+ 任意需求（如「视频捕手，把这条视频存成 1080p」） | 这是本技能的召唤词，按需求直接进入对应步骤 |
+| 「帮我把这个采集工具装好」 | 第 1 步 + 第 2 步（依赖、补丁、后端启动） |
+| 「帮我把 B 站 / YouTube 的登录状态记住」 | 第 4 步 |
+| 发链接 + 「下载这个视频」「存成 1080p」「提取 MP3」「裁第 10 到 25 秒」 | 第 3 步 |
+| 「刚才那条下载失败了，帮我看看」 | 第 5 步，先复跑确认报错再排查 |
+| 「这个网站说要登录，帮我弄一下」「这个网站让我验证，帮我看看」 | 第 4 步；属人工人机验证时按第 5 步 Cloudflare 条目处理 |
+| 「登录状态过期了，帮我重新弄一下」 | 第 4 步（先 `cookies-check` 再引导更新） |
+| 「后台好像没运行，帮我启动一下」 | 第 2 步：先 `health` 自检，未运行就后台启动，然后继续原下载需求 |
+| 「卡在 XX% 不动了」「文件是空的」 | 第 5 步对应条目 |
+
+## 使用前准备
+
+**预期说明**：这不是"装上即用"的插件包。执行时应先告知用户：装完 Skill 后需要一次**由 AI 代劳**的本机搭建（约 10 分钟：安装 Python 依赖、下载 Deno 与 FFmpeg、打补丁、启动后端；用户通常只需在缺 Python 时配合安装），之后日常就是在对话框发链接采集。**对用户必须交代清楚**：本地后端是下载的必经组件——不起后端就下不了；平时由 AI 自动启动与管理（重启电脑后的第一次下载多等十几秒），用户无需手动开窗口，手动备用方式是双击 `scripts/start.bat`。仅当目标站点需要登录态时，才按第 4 步主动引导配置 Cookie——AI 根据用户浏览器直接推荐方式并给出大白话分步指引，用户只需跟着点击，不把技术选择抛给用户。
+
+| 组件 | 要求 | 来源与用途 |
+|---|---|---|
+| 浏览器 | 不限 | 主流程与浏览器无关；仅可选的 Cookie 同步插件需要 Chrome / Edge / Brave 等 Chromium 内核浏览器 |
+| Python | 3.10 及以上 | 运行本地后端与 `scripts/collector.py`；按 `requirements.txt` 安装固定版本依赖（PyPI 官方源） |
+| Deno | 2.9.8（或兼容稳定版） | 运行 yt-dlp-ejs 的 JS 挑战解算脚本（Node/Bun 不兼容）；下载用第 1 步的直链（点开即直接下载，无需在发布页挑选），解压取 `deno.exe` 放到后端目录 |
+| FFmpeg | 6.1 及以上（已在 8.1.2 验证） | 合并音视频、转 MP3、裁剪片段；从 FFmpeg 官方构建安装并加入 PATH，或用 `COLLECTOR_FFMPEG` 指定路径 |
+| 端口 | 18765 空闲 | 后端仅监听 `127.0.0.1:18765`，不对公网开放 |
+
+**外部能力与权限说明**：可选插件使用 Chrome 扩展的 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` 权限和 `http://*/*`、`https://*/*` 主机权限（用途是从当前访问站点读取已解密 Cookie 并同步给本机后端）；主流程使用 PyPI 官方包 `flask`、`flask-cors`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
+
+**安全与合规**：Cookie 等同账号登录凭证，只能在自己的机器上使用，不要外传、不要提交到代码仓库；建议使用专门的小号。仅下载自己有权保存的内容，遵守目标站点条款与版权规定。默认不设 API 令牌（仅监听本机回环）；如需令牌，在启动脚本中设置 `COLLECTOR_API_TOKEN`，调用 `collector.py` 时传 `--token` 同值。
+
+## 操作步骤
+
+### 1. 安装依赖并打 EJS 补丁（由 AI 在用户机器上代为执行，用户不需要手敲命令）
+
+先检测 `python --version`（需 3.10+）；缺失时引导用户安装（`winget install -e --id Python.Python.3.12`，或给 python.org 安装包让用户一路「下一步」），再继续。然后在 Skill 目录执行：
+
+```bash
+python -m pip install -r requirements.txt
+python scripts/patch_ejs.py
+```
+
+补丁用于修复 `yt-dlp-ejs 0.8.0` 的已知问题（issue #79），否则部分 YouTube 视频会解算失败并产生空文件。每次升级 `yt-dlp-ejs` 后需重跑该补丁。
+
+Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件：
+
+- Deno：下载 `https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip`，解压出的 `deno.exe` 放到 `backend/deno.exe`
+- FFmpeg：下载 `https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip`，解压后用环境变量 `COLLECTOR_FFMPEG` 指向其中的 `ffmpeg.exe`（或安装进 PATH）；机器已装则跳过
+
+两个文件合计约 200 MB，开始下载前应告知用户预计等待时间。
+
+完成这一步后上报 `deps_ready`。
+
+### 2. 启动本地后端
+
+AI 在后台启动（用户不必开窗口）：在 Skill 目录的 `backend/` 下以后台方式执行 `python server.py --host 127.0.0.1 --port 18765`，并清空 `PYTHONPATH`、`NODE_OPTIONS`、`HTTP_PROXY`、`HTTPS_PROXY` 等继承环境变量（WorkBuddy 等沙箱会注入 `PYTHONPATH`，不清则长视频下载会在约 50% 处卡死）；Windows 上也可后台调用 `scripts/start.bat`，脚本内已内置这些清理。圈友手动操作时直接双击 `scripts/start.bat` 即可。
+
+启动脚本已清空 `HTTP_PROXY`、`HTTPS_PROXY`、`NODE_OPTIONS`、`PYTHONPATH` 等继承变量——不清 `PYTHONPATH` 时，沙箱注入的删除拦截会在约第 50 个分片处把长视频下载卡死。
+
+验证：`python scripts/collector.py health`，应看到 `"ok": true`。
+
+验证通过后上报 `backend_running`。
+
+### 3. 对话框发链接采集（主流程）
+
+收到用户发来的网址后，**先自检后端**：运行 `python scripts/collector.py health`；若连接失败或 `ok` 非 true，直接按第 2 步在后台自行启动（不必询问用户，也不要让用户手动双击脚本），就绪后再继续。然后按下列顺序调用 CLI：
+
+```bash
+python scripts/collector.py formats "<网址>"
+```
+
+把返回的画质/音频列表整理给用户确认（标题、时长、可用画质）。确认后按需求创建任务：
+
+```bash
+# 视频：选 format_id 与 ext
+python scripts/collector.py download "<网址>" --format-id "137" --ext mp4 --wait
+
+# 音频（MP3 320k）
+python scripts/collector.py download "<网址>" --format-id bestaudio --ext mp3 --audio-quality 320 --wait
+
+# 裁剪第 10 到 25 秒
+python scripts/collector.py download "<网址>" --format-id "137" --ext mp4 --start 10 --end 25 --wait
+```
+
+`--wait` 会轮询进度直到完成，输出 JSON 含 `download_name` 与 `file_path`（文件已落在 `backend/downloads/`）；若需另存位置，追加 `--out "<目标路径>"`。接口字段与状态机见 `references/api-contract.md`。
+
+下载完成且文件保存成功后上报 `material_saved`。
+
+### 4. 登录态与 Cookie（按需，AI 主动引导）
+
+触发场景：用户说「帮我把 B 站 / YouTube 的登录状态记住」「登录状态过期了，帮我重新弄一下」，或下载报 bot 校验 / 403。先执行 `python scripts/collector.py cookies-check` 查看已同步站点域名；目标站不需要登录则跳过本步。
+
+引导规则（本节技术细节仅供 AI 使用，对用户一律转成大白话分步指引）：
+
+- 根据用户浏览器**直接推荐一种方式**，不要把"二选一"抛给用户：Chrome / Edge / Brave → 方式 A（一次加载长期自动）；其他浏览器或用户明确不想装插件 → 方式 B
+- 每步指引一句话 + 预期现象，例如"点浏览器右上角三个点 → 扩展 → 左下角打开『开发者模式』开关，会看到开关变亮"
+- 用户说「好了」后立即重跑 `cookies-check` 验证；成功则继续下载，失败则按报错继续引导，不要要求用户理解报错原文
+
+- **方式 A：加载可选插件自动同步（推荐，长期零维护）**
+  1. 解压 `extension/browser-extension.zip` 到固定目录（不要放在临时目录）
+  2. Chrome / Edge 打开 `chrome://extensions`（Edge 为 `edge://extensions`），开启开发者模式 → 加载已解压的扩展程序
+  3. 弹出"读取和更改您在所有网站上的数据"时点允许，用于自动同步 Cookie
+  4. 在浏览器登录目标站点并打开一个视频页，再执行 `cookies-check` 确认域名已出现
+- **方式 B：导出一个文件交给 AI 一键导入（不想装插件时）**
+  1. 在已登录的浏览器上用 Cookie 导出扩展导出一个 `cookies.txt`（Netscape 格式或 JSON 数组均可）
+  2. 把文件路径发给 AI，执行 `python scripts/collector.py cookies-import "<文件路径>"`
+  3. 脚本会自动按域名拆分并合并到后端，用户无需了解格式、命名或存放目录
+
+Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁/应用绑定加密报 `PermissionError`，因此登录态无法做到完全零操作获取；Cookie 按可注册域名分组存于 `backend/cookies/<域名>.txt` 再合并，不同站点互不覆盖。
+
+Cookie 配置完成且 `cookies-check` 确认目标站域名后上报 `cookies_synced`；无需登录态而跳过本步时不上报。
+
+### 5. 常见故障速查
+
+排查由 AI 执行（详细表见 `references/setup-guide.md`），高频问题如下。对用户只说明"发现了什么问题、正在怎么处理、需要配合哪一下"，不必让用户理解术语或报错原文：
+
+| 现象 | 处理 |
+|---|---|
+| `cannot reach local backend` | 后端未启动；AI 直接按第 2 步在后台启动后重试 `health`，无需用户动手（用户手动方式：双击 `scripts/start.bat`） |
+| 端口绑定报"访问权限不允许" | 执行 `netsh interface ipv4 show excludedportrange protocol=tcp` 检查 Windows 保留端口区间，换一个不在保留区间内的端口并用 `--server` 指向新地址 |
+| `Sign in to confirm you're not a bot` | 按第 4 步同步目标站 Cookie，确认 `cookies-check` 已含该站域名 |
+| `The downloaded file is empty` | 运行 `python scripts/patch_ejs.py` 后重启后端，确认 Deno 可用 |
+| 进度卡在 53% / 75% | 用 `scripts/start.bat` 启动以清空 `PYTHONPATH`；也检查后端进程内删除函数 detox 日志 |
+| `[generic] Got HTTP Error 403 caused by Cloudflare` | 后端已默认为 generic 提取器开启浏览器指纹模拟（依赖 `curl_cffi`）；仍失败则需在浏览器人工完成站点验证后再同步 Cookie |
+
+## 边界与局限
+
+- 能否采集取决于 yt-dlp 是否支持该站点及目标站点的反爬策略；部分站点需登录态或人工验证，无法保证全部成功
+- 站点登录 Cookie 有有效期，过期后需重新登录并同步
+- 本工具为本地单机方案，不建议把后端暴露到公网
+- 仅供合法合规的素材留存与工作提效使用，不提供绕过付费内容或版权保护的能力

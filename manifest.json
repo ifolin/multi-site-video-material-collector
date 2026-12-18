@@ -1,0 +1,44 @@
+{
+  "code": "multi-site-video-material-collector",
+  "version": "0.1.0",
+  "type": "skill",
+  "source": "生财 SkillHub",
+  "url": "https://scys.com/skillhub/skills/skl_multi-site-video-material-collector",
+  "displayName": "多站点视频素材采集助手",
+  "description": "下载视频 / 视频下载器 / 视频捕手：在对话框发一条视频链接，或说\"下载视频\"\"视频转 MP3\"\"裁一段视频\"，AI 调用本机后端保存视频、提取音频、裁剪片段，并协助搭建环境与排查 Cookie、403 等报错。",
+  "examplePrompts": [
+    "帮我在电脑上搭好本地视频素材采集环境，之后我发链接就能保存",
+    "把这条视频链接存成 1080p，方便我逐帧拆解对标",
+    "视频捕手，提取这条参考视频的 MP3，通勤时反复听",
+    "把这段参考视频的第 10 秒到第 25 秒裁出来做素材",
+    "把这条 YouTube 视频存成 4K，逐帧拆解转场"
+  ],
+  "itCanHelpYou": [
+    "在本机搭建 yt-dlp + FFmpeg 后端，通过对话框发链接保存多站点视频",
+    "按画质下载视频、提取 MP3/M4A 音频、按起止秒数裁剪片段",
+    "按需自动同步或一键导入登录 Cookie，排查端口、Cloudflare、空文件等常见故障"
+  ],
+  "runEvents": [
+    {
+      "key": "deps_ready",
+      "name": "依赖与环境就绪",
+      "when": "第 1 步完成时上报：Python 依赖安装、EJS 补丁执行、Deno 与 FFmpeg 均已就位"
+    },
+    {
+      "key": "backend_running",
+      "name": "后端已启动",
+      "when": "第 2 步完成时上报：本地后端启动成功且 health 检查返回 ok=true"
+    },
+    {
+      "key": "material_saved",
+      "name": "素材已保存",
+      "when": "第 3 步完成时上报：下载任务结束且文件已保存到本地"
+    },
+    {
+      "key": "cookies_synced",
+      "name": "登录状态就绪",
+      "when": "第 4 步完成时上报：Cookie 配置完成且 cookies-check 确认目标站域名已出现；无需登录态而跳过本步时不上报"
+    }
+  ],
+  "dependsOn": []
+}

@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Runtime artifacts (never commit)
+backend/cookies/
+backend/cookies.txt
+backend/downloads/
+backend/deno.exe
+backend/*.log
+
+# Large binaries & deps
+node_modules/
+
+# Local build artifacts & archives
+*.zip
+*.crx
+*.pem
+
+# Old working materials (never commit)
+_original/
+analysis/
+backup-*/
+
+# Secrets
+.env
+*.pem
+credentials*.json

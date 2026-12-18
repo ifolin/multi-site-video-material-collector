@@ -1,0 +1,43 @@
+{
+   "action": {
+      "default_icon": {
+         "128": "icon128.png",
+         "16": "icon16.png",
+         "32": "icon32.png",
+         "48": "icon48.png",
+         "64": "icon64.png"
+      },
+      "default_popup": "popup.html"
+   },
+   "background": {
+      "service_worker": "background.js"
+   },
+   "default_locale": "en",
+   "description": "__MSG_appDesc__",
+   "icons": {
+      "128": "icon128.png",
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "64": "icon64.png"
+   },
+   "manifest_version": 3,
+   "name": "__MSG_appName__",
+   "options_ui": {
+      "open_in_tab": false,
+      "page": "options.html"
+   },
+   "permissions": [ "activeTab", "downloads", "storage", "scripting", "cookies" ],
+   "host_permissions": [
+      "http://127.0.0.1:18765/*",
+      "http://localhost:18765/*",
+      "http://[::1]:18765/*",
+      "https://www.youtube.com/*",
+      "https://youtube.com/*",
+      "https://www.google.com/*",
+      "https://google.com/*",
+      "http://*/*",
+      "https://*/*"
+   ],
+   "version": "1.4"
+}
