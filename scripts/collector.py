@@ -91,6 +91,43 @@ def netscape_from_json(text):
     return "\n".join(lines) + "\n" if len(lines) > 1 else None
 
 
+def resolve_out_path(raw, base_dir):
+    """Constrain --out to a safe, non-overwriting path inside base_dir.
+
+    Only relative paths are accepted (they resolve inside the backend's
+    download directory). Absolute paths, ".." escapes and symlinked targets
+    are rejected; an existing file is never overwritten — a numbered sibling
+    is used instead.
+    """
+    p = Path(raw)
+    if p.is_absolute():
+        emit({
+            "ok": False,
+            "error": "--out must be a relative path inside the backend download directory",
+            "hint": f"e.g. --out \"clips/clip.mp4\" (resolves under {base_dir}); "
+                    "to move the file elsewhere, copy it after downloading",
+        }, 1)
+    root = Path(base_dir).resolve()
+    target = (root / p).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        emit({
+            "ok": False,
+            "error": "--out escapes the backend download directory (\"..\" or a symlink)",
+        }, 1)
+    if target.exists():
+        stem, suffix = target.stem, target.suffix
+        i = 1
+        while True:
+            cand = target.with_name(f"{stem}({i}){suffix}")
+            if not cand.exists():
+                target = cand
+                break
+            i += 1
+    return target
+
+
 def cmd_health(args):
     emit(request("GET", "/health", server=args.server, token=args.token))
 
@@ -142,9 +179,10 @@ def cmd_download(args):
             }
             if args.out:
                 blob = request("GET", "/file/" + tid, server=args.server, token=args.token, timeout=600)
-                Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-                Path(args.out).write_bytes(blob)
-                out["saved_to"] = str(Path(args.out).resolve())
+                out_path = resolve_out_path(args.out, base_dir / "downloads")
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_bytes(blob)
+                out["saved_to"] = str(out_path)
             emit(out)
         time.sleep(1)
     emit({"ok": False, "task_id": tid, "error": "timed out waiting for download", "timeout": args.timeout}, 1)
@@ -156,7 +194,13 @@ def cmd_progress(args):
 
 def cmd_file(args):
     blob = request("GET", "/file/" + args.task_id, server=args.server, token=args.token, timeout=600)
-    out = Path(args.out) if args.out else Path("download.bin")
+    h = request("GET", "/health", server=args.server, token=args.token)
+    base_dir = Path(h.get("cookie_file") or "").parent
+    downloads = base_dir / "downloads"
+    if args.out:
+        out = resolve_out_path(args.out, downloads)
+    else:
+        out = resolve_out_path("download.bin", downloads)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(blob)
     emit({"ok": True, "saved_to": str(out.resolve()), "bytes": len(blob)})
@@ -212,7 +256,7 @@ def main():
     d.add_argument("--end", type=float, help="clip end in seconds")
     d.add_argument("--wait", action="store_true", help="poll until finished")
     d.add_argument("--timeout", type=int, default=900, help="wait timeout in seconds")
-    d.add_argument("--out", default="", help="copy finished file to this path")
+    d.add_argument("--out", default="", help="relative path inside the backend download dir (e.g. clips/clip.mp4); existing files are never overwritten")
     d.set_defaults(func=cmd_download)
 
     pr = sub.add_parser("progress", help="poll a task")
@@ -221,7 +265,7 @@ def main():
 
     fi = sub.add_parser("file", help="fetch a finished task file")
     fi.add_argument("task_id")
-    fi.add_argument("--out", default="")
+    fi.add_argument("--out", default="", help="relative path inside the backend download dir; existing files are never overwritten")
     fi.set_defaults(func=cmd_file)
 
     ci = sub.add_parser("cookies-import", help="import an exported cookie file into the backend")

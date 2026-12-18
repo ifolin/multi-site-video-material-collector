@@ -56,7 +56,7 @@ description: 面向内容创作者、运营与独立创业者，在本机搭建�
 | FFmpeg | 6.1 及以上（已在 8.1.2 验证） | 合并音视频、转 MP3、裁剪片段；从 FFmpeg 官方构建安装并加入 PATH，或用 `COLLECTOR_FFMPEG` 指定路径 |
 | 端口 | 18765 空闲 | 后端仅监听 `127.0.0.1:18765`，不对公网开放 |
 
-**外部能力与权限说明**：可选插件使用 Chrome 扩展的 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` 权限和 `http://*/*`、`https://*/*` 主机权限（用途是从当前访问站点读取已解密 Cookie 并同步给本机后端）；主流程使用 PyPI 官方包 `flask`、`flask-cors`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
+**外部能力与权限说明**：可选插件使用 Chrome 扩展的 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` 权限和 `http://*/*`、`https://*/*` 主机权限（用途：仅在用户点击插件解析或下载时，读取该操作对应标签页站点的已解密 Cookie 并推送给本机后端；插件安装、浏览器启动、切换标签页均不读取任何 Cookie；后端按站点分文件保存）；主流程使用 PyPI 官方包 `flask`、`flask-cors`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（固定版本，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
 
 **安全与合规**：Cookie 等同账号登录凭证，只能在自己的机器上使用，不要外传、不要提交到代码仓库；建议使用专门的小号。仅下载自己有权保存的内容，遵守目标站点条款与版权规定。默认不设 API 令牌（仅监听本机回环）；如需令牌，在启动脚本中设置 `COLLECTOR_API_TOKEN`，调用 `collector.py` 时传 `--token` 同值。
 
@@ -75,10 +75,10 @@ python scripts/patch_ejs.py
 
 Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件：
 
-- Deno：下载 `https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip`，解压出的 `deno.exe` 放到 `backend/deno.exe`
-- FFmpeg：下载 `https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip`，解压后用环境变量 `COLLECTOR_FFMPEG` 指向其中的 `ffmpeg.exe`（或安装进 PATH）；机器已装则跳过
+- Deno 2.9.8：下载 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压出的 `deno.exe` 放到 `backend/deno.exe`
+- FFmpeg 8.1.2：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压后用环境变量 `COLLECTOR_FFMPEG` 指向其中的 `ffmpeg.exe`（或安装进 PATH）；机器已装则跳过
 
-两个文件合计约 200 MB，开始下载前应告知用户预计等待时间。
+两个压缩包合计约 153 MB，开始下载前应告知用户预计等待时间。
 
 完成这一步后上报 `deps_ready`。
 
@@ -113,7 +113,7 @@ python scripts/collector.py download "<网址>" --format-id bestaudio --ext mp3 
 python scripts/collector.py download "<网址>" --format-id "137" --ext mp4 --start 10 --end 25 --wait
 ```
 
-`--wait` 会轮询进度直到完成，输出 JSON 含 `download_name` 与 `file_path`（文件已落在 `backend/downloads/`）；若需另存位置，追加 `--out "<目标路径>"`。接口字段与状态机见 `references/api-contract.md`。
+`--wait` 会轮询进度直到完成，输出 JSON 含 `download_name` 与 `file_path`（文件已落在 `backend/downloads/`）；`--out` 仅接受**相对后端下载目录的相对路径**（如 `--out "clips/demo.mp4"`，已存在的文件自动加序号不覆盖，绝对路径与 `..`/链接逃逸会被拒绝）；成品需要放到其他位置时，下载完成后用普通复制命令搬运。接口字段与状态机见 `references/api-contract.md`。
 
 下载完成且文件保存成功后上报 `material_saved`。
 

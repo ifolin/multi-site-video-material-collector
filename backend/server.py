@@ -84,7 +84,31 @@ except ImportError:
 # --------------------------------------------------------------------------- #
 
 API_TOKEN = os.environ.get("COLLECTOR_API_TOKEN", "")  # set COLLECTOR_API_TOKEN to enable local token check
-DOWNLOAD_DIR = Path(os.environ.get("COLLECTOR_DOWNLOAD_DIR", str(Path(__file__).parent / "downloads")))
+
+
+def _resolve_executable(raw: str | None, what: str) -> str | None:
+    """Validate an executable path at startup: must resolve to a real file.
+
+    Env-provided paths are explicit operator consent; a PATH lookup result
+    comes from shutil.which (system-level trust). Anything that does not
+    resolve to an existing regular file is rejected here with a clear error
+    instead of failing later inside a download task.
+    """
+    if not raw:
+        return None
+    p = Path(raw).resolve()
+    if not p.is_file():
+        raise SystemExit(
+            f"[backend] {what}: not found or not a regular file: {p}\n"
+            f"Fix: install it, point the matching COLLECTOR_* env var at the real file, "
+            f"or drop the env var / leave backend/deno.exe absent to skip this component."
+        )
+    return str(p)
+
+
+DOWNLOAD_DIR = Path(
+    os.environ.get("COLLECTOR_DOWNLOAD_DIR") or (Path(__file__).parent / "downloads")
+).resolve()
 DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 # Hard cap on simultaneous download tasks; extra tasks stay queued.
@@ -95,15 +119,21 @@ TASK_TIMEOUT = int(os.environ.get("COLLECTOR_TASK_TIMEOUT", "900"))
 # error so the UI stops spinning forever on a hung fragment download.
 STALL_TIMEOUT = int(os.environ.get("COLLECTOR_STALL_TIMEOUT", "180"))
 
-FFMPEG = os.environ.get("COLLECTOR_FFMPEG") or shutil.which("ffmpeg")
+FFMPEG = _resolve_executable(
+    os.environ.get("COLLECTOR_FFMPEG"), "COLLECTOR_FFMPEG"
+) or _resolve_executable(shutil.which("ffmpeg"), "ffmpeg (found on PATH)")
 PROXY = os.environ.get("COLLECTOR_PROXY") or ""  # e.g. http://127.0.0.1:8902
 # Netscape-format cookies.txt exported from a logged-in browser.
 # When present, yt-dlp uses it to pass bot / age / login checks.
-COOKIEFILE = os.environ.get("COLLECTOR_COOKIEFILE") or str(Path(__file__).parent / "cookies.txt")
+COOKIEFILE = str(Path(
+    os.environ.get("COLLECTOR_COOKIEFILE") or (Path(__file__).parent / "cookies.txt")
+).resolve())
 # Per-site cookie fragments. The extension pushes cookies for whatever site
 # the user is visiting; keeping them separate means a YouTube sync can never
 # wipe a Bilibili/X login (the old behaviour) and vice versa.
-COOKIE_STORE_DIR = Path(os.environ.get("COLLECTOR_COOKIE_STORE") or str(Path(__file__).parent / "cookies"))
+COOKIE_STORE_DIR = Path(
+    os.environ.get("COLLECTOR_COOKIE_STORE") or (Path(__file__).parent / "cookies")
+).resolve()
 COOKIE_STORE_DIR.mkdir(parents=True, exist_ok=True)
 Path(COOKIEFILE).parent.mkdir(parents=True, exist_ok=True)
 # The extension pushes cookies on several browser events; serialize merges so
@@ -113,7 +143,14 @@ COOKIE_LOCK = threading.Lock()
 # YouTube now forces SABR streaming + JS "n-challenges". yt-dlp solves these
 # with the yt-dlp-ejs package + a JS runtime. Deno is required because the
 # ejs solver scripts use Deno-only APIs (addOnDisposeCallback).
-DENO = os.environ.get("COLLECTOR_DENO") or str(Path(__file__).parent / "deno.exe")
+# Trusted locations only: the bundled backend/deno.exe or an operator-supplied
+# COLLECTOR_DENO path (validated at startup). No PATH auto-detection.
+_DENO_BUNDLED = Path(__file__).parent / "deno.exe"
+DENO = _resolve_executable(os.environ.get("COLLECTOR_DENO"), "COLLECTOR_DENO") or (
+    _resolve_executable(str(_DENO_BUNDLED), "backend/deno.exe")
+    if _DENO_BUNDLED.is_file()
+    else None
+)
 # yt-dlp-ejs 0.8.0 has a known bug (yt-dlp/ejs#79): its preprocessor drops
 # prototype-inheritance calls on some YouTube players, so challenges fail.
 # We ship a patched core.min.js (keeps MemberExpression call statements).
@@ -249,11 +286,10 @@ def ydl_base_opts() -> dict[str, Any]:
     # JS challenge solver (SABR / n-challenge). Deno is required; the ejs
     # scripts are shipped by the yt-dlp-ejs pip package. dev=true bypasses
     # the hash check so our bug-fix patch to core.min.js is honoured.
-    if os.path.isfile(DENO):
+    if DENO:
         opts["js_runtimes"] = {"deno": {"path": DENO}}
-    else:
-        # Let yt-dlp auto-detect deno from PATH if our bundled copy is absent.
-        opts["js_runtimes"] = {"deno": {}}
+    # No trusted deno binary found: leave js_runtimes unset instead of letting
+    # yt-dlp silently probe PATH. Such tasks fail with a clear yt-dlp-ejs error.
     extractor_args: dict[str, dict[str, list[str]]] = {}
     if EJS_DEV:
         extractor_args["youtube-ejs"] = {"dev": ["true"]}

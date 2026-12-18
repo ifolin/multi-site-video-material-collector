@@ -14,13 +14,13 @@
 1. 确保已安装 **Python 3.10+**（[python.org](https://www.python.org)）
 2. 克隆或下载本仓库，进入仓库目录
 3. 安装后端依赖：`python -m pip install -r requirements.txt`
-4. 下载两个运行组件（首次手动，之后不再需要）：
-   - **Deno**：[直链下载](https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip)，解压取出 `deno.exe` 放到 `backend/` 目录
-   - **FFmpeg**：[直链下载](https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip)，解压后把 `ffmpeg.exe` 路径设为环境变量 `COLLECTOR_FFMPEG`，或加入 PATH
+4. 下载两个运行组件（首次手动，之后不再需要；均为固定版本，下载后建议校验 SHA-256）：
+   - **Deno 2.9.8**：[直链下载](https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip)（SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`），解压取出 `deno.exe` 放到 `backend/` 目录
+   - **FFmpeg 8.1.2**：[直链下载](https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip)（SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`），解压后把 `ffmpeg.exe` 路径设为环境变量 `COLLECTOR_FFMPEG`，或加入 PATH
 5. 打 EJS 补丁：`python scripts/patch_ejs.py`（修复 yt-dlp-ejs 0.8.0 已知问题；之后升级 yt-dlp-ejs 需重跑）
 6. 启动后端：双击 `scripts/start.bat`，浏览器访问 `http://127.0.0.1:18765/health` 返回 `"ok": true` 即就绪
 7. 加载插件：浏览器打开 `chrome://extensions` → 开启开发者模式 → 「加载已解压的扩展程序」→ 选择 `extension/` 目录
-8. 打开任意支持站点的视频页，点插件图标即可解析下载；在已登录的浏览器里，登录状态会自动同步给后端（可选）
+8. 打开任意支持站点的视频页，点插件图标即可解析下载；点击时会自动把**当前站点**的登录 Cookie 同步给后端（仅当前站点、仅在你点击时读取；安装、启动浏览器、切换标签页均不读取任何 Cookie）
 
 ## 支持站点（部分实测）
 

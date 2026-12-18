@@ -13,17 +13,17 @@
 | yt-dlp | 2026.10.21 | PyPI / github.com/yt-dlp/yt-dlp | 站点解析、格式选择、下载 |
 | yt-dlp-ejs | 0.8.0 | PyPI / github.com/yt-dlp/ejs | JS 挑战解算脚本 |
 | curl_cffi | 0.14.0 | PyPI | generic 站点 TLS 指纹模拟，应对 Cloudflare 403 |
-| Deno | 2.9.8 | 直链 `https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip`（点开即下载，无需在 releases 页挑选；解压取 `deno.exe`） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`，或用官方安装脚本装进 PATH 由后端自动探测 |
-| FFmpeg | 6.1+（8.1.2 已验证） | 直链 `https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip`（点开即下载，当前为 9.1 版） | 音视频合并、转码、裁剪 |
+| Deno | 2.9.8（固定） | `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（解压取 `deno.exe`） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`（或用 `COLLECTOR_DENO` 指定，启动时校验） |
+| FFmpeg | 8.1.2（固定，已验证） | `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec` | 音视频合并、转码、裁剪；解压后用 `COLLECTOR_FFMPEG` 指向 `ffmpeg.exe` 或加入 PATH |
 
 依赖固定版本写在 `requirements.txt`。升级 `yt-dlp-ejs` 后必须重跑 `scripts/patch_ejs.py`，否则补丁会被覆盖。
 
 **AI 自动获取路径（推荐由 AI 代为执行，用户无需手敲）**：
 
 - Python 缺失时：`winget install -e --id Python.Python.3.12`，或给 python.org 安装包让用户一路「下一步」
-- Deno：下载 `https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip`，解压取 `deno.exe` 放到 `backend/`
-- FFmpeg：下载 `https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip`，解压后用 `COLLECTOR_FFMPEG` 指向其中的 `ffmpeg.exe`（机器已装则跳过）
-- 两个大文件合计约 200 MB，开始下载前告知用户预计等待时间
+- Deno：下载 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，先校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压取 `deno.exe` 放到 `backend/`
+- FFmpeg：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，先校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压后用 `COLLECTOR_FFMPEG` 指向其中的 `ffmpeg.exe`（机器已装则跳过）
+- 两个压缩包合计约 153 MB，开始下载前告知用户预计等待时间
 
 ## 2. 对话式 CLI 速查
 
@@ -55,8 +55,8 @@ netsh interface ipv4 show excludedportrange protocol=tcp
 
 Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加密报 `PermissionError`，所以登录态需通过以下两种低成本方式之一获取：
 
-- **方式 A（推荐）：可选插件自动同步**
-  插件通过 Chrome 的 `chrome.cookies` API 读取浏览器已解密的 Cookie，绕过数据库加密限制；转 Netscape 格式后 POST 到后端 `/cookies`。Chrome / Edge / Brave 均可加载；Firefox / Safari 不适用。加载一次并允许全站数据权限后，访问任意 http(s) 页面自动同步对应站点 Cookie。
+- **方式 A（推荐）：可选插件自动同步（按需触发）**
+  插件通过 Chrome 的 `chrome.cookies` API 读取浏览器已解密的 Cookie，绕过数据库加密限制；转 Netscape 格式后 POST 到后端 `/cookies`。Chrome / Edge / Brave 均可加载；Firefox / Safari 不适用。加载一次并允许数据权限后，**仅在用户点击插件解析或下载时**读取该操作对应标签页站点的 Cookie 并推送；插件安装、浏览器启动、切换标签页均不读取任何 Cookie。
 - **方式 B：导出文件一键导入**
   用任意浏览器的 Cookie 导出扩展导出 Netscape `cookies.txt` 或 JSON 数组，执行 `python scripts/collector.py cookies-import "<文件路径>"`，脚本自动转换并 POST 到 `/cookies`，不需要手动改格式、命名或找目录。
 

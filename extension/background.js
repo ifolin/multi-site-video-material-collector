@@ -1,21 +1,12 @@
 // Self-hosted build — no PaywallSDK, no vendored service-worker bridge.
-// Cookie relay: the extension reads Chrome's decrypted cookies via
-// chrome.cookies (browser-level decrypt, bypassing App-Bound / DPAPI) and
-// pushes them to the local backend. The backend groups cookies by site, so
-// syncing one site never wipes another site's login state.
+// Cookie relay: cookies are read ONLY when the user explicitly triggers a
+// resolve/download from the popup or the download page, and ONLY for the
+// site of that action. Install, startup and tab switches never read cookies.
+// Backend address and token come from chrome.storage.sync, which options.js
+// manages; the defaults below match options.js exactly.
 
-const BACKEND_ORIGIN = "http://127.0.0.1:18765";
-const API_TOKEN = "own-product-local-token-2026";
-
-// Always include YouTube/Google (original workflow). Any other http(s) page
-// the user visits is added using that page's URL, so chrome.cookies returns
-// cookies scoped to that site.
-const BASE_COOKIE_URLS = [
-  "https://youtube.com/",
-  "https://www.youtube.com/",
-  "https://google.com/",
-  "https://www.google.com/",
-];
+const DEFAULT_SERVER_URL = "http://127.0.0.1:18765"; // same default as options.js
+const DEFAULT_API_TOKEN = ""; // backend token is opt-in (set COLLECTOR_API_TOKEN)
 
 function toNetscape(cookies) {
   const lines = ["# Netscape HTTP Cookie File", "# Auto-synced by Video Material Collector extension", ""];
@@ -46,39 +37,54 @@ function cookieUrlFor(rawUrl) {
   }
 }
 
-async function syncCookies(extraUrls = []) {
+async function getBackendConfig() {
   try {
-    const targets = [...BASE_COOKIE_URLS];
-    for (const raw of extraUrls) {
-      const url = cookieUrlFor(raw);
-      if (url && !targets.includes(url)) targets.push(url);
-    }
+    const saved = await chrome.storage.sync.get({ serverUrl: DEFAULT_SERVER_URL, apiToken: DEFAULT_API_TOKEN });
+    return {
+      serverUrl: (saved.serverUrl || DEFAULT_SERVER_URL).replace(/\/$/, ""),
+      apiToken: saved.apiToken || "",
+    };
+  } catch (_) {
+    return { serverUrl: DEFAULT_SERVER_URL, apiToken: "" };
+  }
+}
 
-    const all = [];
-    const seen = new Set();
-    for (const url of targets) {
-      let batch = [];
-      try {
-        batch = await chrome.cookies.getAll({ url });
-      } catch (_) {
-        continue;
-      }
-      for (const c of batch) {
-        const key = `${c.domain}|${c.name}|${c.path}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          all.push(c);
-        }
+// Sync cookies for explicit, user-triggered sites only. Callers pass the URL
+// of the page the user is acting on; nothing else is ever read.
+async function syncCookiesFor(rawUrls) {
+  const targets = [];
+  for (const raw of rawUrls || []) {
+    const url = cookieUrlFor(raw);
+    if (url && !targets.includes(url)) targets.push(url);
+  }
+  if (!targets.length) return { ok: false, reason: "no-syncable-site" };
+
+  const all = [];
+  const seen = new Set();
+  for (const url of targets) {
+    let batch = [];
+    try {
+      batch = await chrome.cookies.getAll({ url });
+    } catch (_) {
+      continue;
+    }
+    for (const c of batch) {
+      const key = `${c.domain}|${c.name}|${c.path}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        all.push(c);
       }
     }
-    if (!all.length) return;
+  }
+  if (!all.length) return { ok: true, domains: targets, synced: 0 };
 
-    await fetch(`${BACKEND_ORIGIN}/cookies`, {
+  const { serverUrl, apiToken } = await getBackendConfig();
+  const headers = { "Content-Type": "application/json" };
+  if (apiToken) headers["X-API-Token"] = apiToken;
+  try {
+    await fetch(`${serverUrl}/cookies`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-Token": API_TOKEN,
-      },
+      headers,
       body: JSON.stringify({
         content: toNetscape(all),
         count: all.length,
@@ -86,15 +92,16 @@ async function syncCookies(extraUrls = []) {
       }),
     });
   } catch (_) {
-    // Backend offline or not yet started — silently retry on next event.
+    return { ok: false, reason: "backend-offline" };
   }
+  return { ok: true, domains: targets, synced: all.length };
 }
 
 // One-time migration: a serverUrl saved in chrome.storage before the port
 // change would otherwise keep pointing at 8765 (reserved on this machine).
 async function migrateSavedPort() {
   try {
-    const saved = await chrome.storage.sync.get({ serverUrl: BACKEND_ORIGIN });
+    const saved = await chrome.storage.sync.get({ serverUrl: DEFAULT_SERVER_URL });
     const url = saved.serverUrl || "";
     if (url.includes(":8765")) {
       await chrome.storage.sync.set({ serverUrl: url.replace(":8765", ":18765") });
@@ -104,36 +111,24 @@ async function migrateSavedPort() {
   }
 }
 
-function syncForTab(tab) {
-  const url = tab && tab.url;
-  syncCookies(url ? [url] : []);
-}
+// The popup and the download page ask for a cookie sync right before they
+// talk to the backend. They pass the target page URL (activeTab grants them
+// read access to it); no other site and no background event is involved.
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || msg.type !== "collector-sync-cookies") return;
+  syncCookiesFor(msg.urls || []).then(sendResponse);
+  return true; // async response
+});
 
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
     chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
   }
   migrateSavedPort();
-  syncCookies();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   migrateSavedPort();
-  syncCookies();
-});
-
-// MV3 service workers wake on these events; push fresh cookies each time.
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status === "complete") syncForTab(tab);
-});
-
-chrome.tabs.onActivated.addListener(async ({ tabId }) => {
-  try {
-    syncForTab(await chrome.tabs.get(tabId));
-  } catch (_) {
-    // Tab may have closed while the worker was waking up.
-  }
 });
 
 migrateSavedPort();
-syncCookies();
