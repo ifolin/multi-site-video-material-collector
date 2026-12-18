@@ -29,6 +29,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -86,30 +87,89 @@ except ImportError:
 API_TOKEN = os.environ.get("COLLECTOR_API_TOKEN", "")  # set COLLECTOR_API_TOKEN to enable local token check
 
 
-def _resolve_executable(raw: str | None, what: str) -> str | None:
-    """Validate an executable path at startup: must resolve to a real file.
+# Authorized root for every writable path and executable: the backend folder
+# inside the installed Skill directory. Env overrides (COLLECTOR_*) are
+# accepted ONLY as relative subpaths inside this root; absolute paths, '..'
+# segments and symlinks resolving outside the root are rejected at startup.
+BACKEND_DIR = Path(__file__).resolve().parent
 
-    Env-provided paths are explicit operator consent; a PATH lookup result
-    comes from shutil.which (system-level trust). Anything that does not
-    resolve to an existing regular file is rejected here with a clear error
-    instead of failing later inside a download task.
-    """
-    if not raw:
+
+def _inside_root(root: Path, p: Path) -> bool:
+    """True if p (after resolving symlinks/junctions) stays inside root."""
+    try:
+        p.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _safe_rel_subpath(raw: str) -> Path | None:
+    """Accept only a relative subpath: no drive, no '..' segment, non-empty."""
+    cand = Path(raw)
+    if cand.is_absolute() or ".." in cand.parts or not cand.parts:
         return None
-    p = Path(raw).resolve()
-    if not p.is_file():
+    return cand
+
+
+def _resolve_storage_path(env_name: str, default_rel: str) -> Path:
+    """Resolve a writable path (dir or file) strictly inside BACKEND_DIR."""
+    raw = (os.environ.get(env_name) or "").strip()
+    chosen = BACKEND_DIR / default_rel
+    if raw:
+        rel = _safe_rel_subpath(raw)
+        if rel is None:
+            print(
+                f"[config] {env_name}={raw!r} rejected (must be a relative path "
+                f"inside the skill folder); using {default_rel}",
+                file=sys.stderr,
+            )
+        else:
+            chosen = BACKEND_DIR / rel
+    if not _inside_root(BACKEND_DIR, chosen):
         raise SystemExit(
-            f"[backend] {what}: not found or not a regular file: {p}\n"
-            f"Fix: install it, point the matching COLLECTOR_* env var at the real file, "
-            f"or drop the env var / leave backend/deno.exe absent to skip this component."
+            f"[config] {env_name}: path escapes the authorized skill folder: {chosen}"
         )
-    return str(p)
+    return chosen
 
 
-DOWNLOAD_DIR = Path(
-    os.environ.get("COLLECTOR_DOWNLOAD_DIR") or (Path(__file__).parent / "downloads")
-).resolve()
-DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+def _ensure_dir_in_root(p: Path) -> Path:
+    """mkdir, then re-verify the final location stays inside BACKEND_DIR."""
+    p.mkdir(parents=True, exist_ok=True)
+    if not _inside_root(BACKEND_DIR, p):
+        raise SystemExit(
+            f"[config] path escapes the authorized skill folder: {p}"
+        )
+    return p
+
+
+def _resolve_executable_in_root(env_name: str, trusted: list[Path], what: str) -> str | None:
+    """Return a verified executable located inside BACKEND_DIR only.
+
+    Accepted sources, in order: (1) env override as a RELATIVE subpath inside
+    the skill folder; (2) bundled default locations. Absolute paths, '..'
+    segments and symlinks resolving outside the root are rejected. No PATH
+    lookup: system-wide binaries are outside the authorized root.
+    """
+    raw = (os.environ.get(env_name) or "").strip()
+    if raw:
+        rel = _safe_rel_subpath(raw)
+        p = BACKEND_DIR / rel if rel else None
+        if p is not None and p.is_file() and _inside_root(BACKEND_DIR, p):
+            return str(p)
+        print(
+            f"[config] {what}: {env_name}={raw!r} rejected or not found; "
+            f"falling back to bundled locations",
+            file=sys.stderr,
+        )
+    for c in trusted:
+        if c.is_file() and _inside_root(BACKEND_DIR, c):
+            return str(c)
+    return None
+
+
+DOWNLOAD_DIR = _ensure_dir_in_root(
+    _resolve_storage_path("COLLECTOR_DOWNLOAD_DIR", "downloads")
+)
 
 # Hard cap on simultaneous download tasks; extra tasks stay queued.
 MAX_WORKERS = int(os.environ.get("COLLECTOR_MAX_WORKERS", "2"))
@@ -119,37 +179,45 @@ TASK_TIMEOUT = int(os.environ.get("COLLECTOR_TASK_TIMEOUT", "900"))
 # error so the UI stops spinning forever on a hung fragment download.
 STALL_TIMEOUT = int(os.environ.get("COLLECTOR_STALL_TIMEOUT", "180"))
 
-FFMPEG = _resolve_executable(
-    os.environ.get("COLLECTOR_FFMPEG"), "COLLECTOR_FFMPEG"
-) or _resolve_executable(shutil.which("ffmpeg"), "ffmpeg (found on PATH)")
+# ffmpeg must live inside the skill folder (backend/bin/ffmpeg.exe is the
+# documented install location). No PATH fallback: system-wide binaries are
+# outside the authorized root and cannot be verified here.
+FFMPEG = _resolve_executable_in_root(
+    "COLLECTOR_FFMPEG",
+    [BACKEND_DIR / "bin" / "ffmpeg.exe", BACKEND_DIR / "ffmpeg.exe"],
+    "ffmpeg",
+)
+if not FFMPEG:
+    raise SystemExit(
+        "[backend] ffmpeg.exe not found inside the skill folder.\n"
+        "Fix: put ffmpeg.exe into backend/bin/ (create the folder if needed), "
+        "or set COLLECTOR_FFMPEG to a path relative to backend/ "
+        "(e.g. bin/ffmpeg.exe)."
+    )
 PROXY = os.environ.get("COLLECTOR_PROXY") or ""  # e.g. http://127.0.0.1:8902
 # Netscape-format cookies.txt exported from a logged-in browser.
 # When present, yt-dlp uses it to pass bot / age / login checks.
-COOKIEFILE = str(Path(
-    os.environ.get("COLLECTOR_COOKIEFILE") or (Path(__file__).parent / "cookies.txt")
-).resolve())
+COOKIEFILE = str(_resolve_storage_path("COLLECTOR_COOKIEFILE", "cookies.txt"))
 # Per-site cookie fragments. The extension pushes cookies for whatever site
 # the user is visiting; keeping them separate means a YouTube sync can never
 # wipe a Bilibili/X login (the old behaviour) and vice versa.
-COOKIE_STORE_DIR = Path(
-    os.environ.get("COLLECTOR_COOKIE_STORE") or (Path(__file__).parent / "cookies")
-).resolve()
-COOKIE_STORE_DIR.mkdir(parents=True, exist_ok=True)
-Path(COOKIEFILE).parent.mkdir(parents=True, exist_ok=True)
+COOKIE_STORE_DIR = _ensure_dir_in_root(
+    _resolve_storage_path("COLLECTOR_COOKIE_STORE", "cookies")
+)
+_ensure_dir_in_root(Path(COOKIEFILE).parent)
 # The extension pushes cookies on several browser events; serialize merges so
 # two requests never fight over the same cookie fragment/temp file.
 COOKIE_LOCK = threading.Lock()
 
 # YouTube now forces SABR streaming + JS "n-challenges". yt-dlp solves these
-# with the yt-dlp-ejs package + a JS runtime. Deno is required because the
-# ejs solver scripts use Deno-only APIs (addOnDisposeCallback).
-# Trusted locations only: the bundled backend/deno.exe or an operator-supplied
-# COLLECTOR_DENO path (validated at startup). No PATH auto-detection.
-_DENO_BUNDLED = Path(__file__).parent / "deno.exe"
-DENO = _resolve_executable(os.environ.get("COLLECTOR_DENO"), "COLLECTOR_DENO") or (
-    _resolve_executable(str(_DENO_BUNDLED), "backend/deno.exe")
-    if _DENO_BUNDLED.is_file()
-    else None
+# with the yt-dlp-ejs package + a JS runtime. Deno is required for that flow
+# because the ejs solver scripts use Deno-only APIs (addOnDisposeCallback).
+# Trusted locations only: backend/deno.exe (or a COLLECTOR_DENO relative
+# subpath inside the skill folder). No PATH auto-detection.
+DENO = _resolve_executable_in_root(
+    "COLLECTOR_DENO",
+    [BACKEND_DIR / "deno.exe"],
+    "deno",
 )
 # yt-dlp-ejs 0.8.0 has a known bug (yt-dlp/ejs#79): its preprocessor drops
 # prototype-inheritance calls on some YouTube players, so challenges fail.
@@ -278,6 +346,9 @@ def ydl_base_opts() -> dict[str, Any]:
     }
     if PROXY:
         opts["proxy"] = PROXY
+    # Explicit trusted ffmpeg (inside the skill folder); prevents yt-dlp from
+    # silently probing system PATH for binaries.
+    opts["ffmpeg_location"] = FFMPEG
     # Use an exported cookies.txt when available. Chrome/Edge cookie DBs are
     # encrypted (App-Bound/DPAPI) and cannot be read directly by yt-dlp, so
     # a manually exported Netscape cookie file is the reliable route.

@@ -14,7 +14,7 @@
 | yt-dlp-ejs | 0.8.0 | PyPI / github.com/yt-dlp/ejs | JS 挑战解算脚本 |
 | curl_cffi | 0.14.0 | PyPI | generic 站点 TLS 指纹模拟，应对 Cloudflare 403 |
 | Deno | 2.9.8（固定） | `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（解压取 `deno.exe`） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`（或用 `COLLECTOR_DENO` 指定，启动时校验） |
-| FFmpeg | 8.1.2（固定，已验证） | `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec` | 音视频合并、转码、裁剪；解压后用 `COLLECTOR_FFMPEG` 指向 `ffmpeg.exe` 或加入 PATH |
+| FFmpeg | 8.1.2（固定，已验证） | `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec` | 音视频合并、转码、裁剪；解压取出 `ffmpeg.exe` 放到 `backend/bin/`（可执行文件必须位于 Skill 目录内） |
 
 依赖固定版本写在 `requirements.txt`。升级 `yt-dlp-ejs` 后必须重跑 `scripts/patch_ejs.py`，否则补丁会被覆盖。
 
@@ -22,7 +22,7 @@
 
 - Python 缺失时：`winget install -e --id Python.Python.3.12`，或给 python.org 安装包让用户一路「下一步」
 - Deno：下载 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，先校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压取 `deno.exe` 放到 `backend/`
-- FFmpeg：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，先校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压后用 `COLLECTOR_FFMPEG` 指向其中的 `ffmpeg.exe`（机器已装则跳过）
+- FFmpeg：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，先校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）；机器已装 FFmpeg 的也照此放一份进去（后端不探测 PATH）
 - 两个压缩包合计约 153 MB，开始下载前告知用户预计等待时间
 
 ## 2. 对话式 CLI 速查
@@ -75,7 +75,7 @@ Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加
 | `addOnDisposeCallback is not a function` | Node/Bun 不适配 EJS 解算脚本 | 使用 Deno；`ydl_base_opts()` 已绑定 `js_runtimes.deno` |
 | 进度卡在 53% / 75% | 代理或 Agent 环境经 `PYTHONPATH` 注入删除拦截，yt-dlp 删除第 50 个临时分片时被阻断 | 用 `scripts/start.bat` 清空 `PYTHONPATH` / `NODE_OPTIONS` 后重启；后端也含进程内 detox |
 | `[generic] Got HTTP Error 403 caused by Cloudflare` | generic 提取器默认不模拟浏览器 TLS 指纹 | 后端已设置 `extractor_args["generic"]["impersonate"]=[""]`（依赖 `curl_cffi`）；若仍需 `cf_clearance`，人工在浏览器完成验证后再同步 Cookie |
-| `ffmpeg not found` | 未安装 FFmpeg 或不在 PATH | 安装官方 FFmpeg 并加入 PATH，或在启动脚本设置 `COLLECTOR_FFMPEG` |
+| `ffmpeg not found` | `backend/bin/` 下没有 ffmpeg.exe（后端只认 Skill 目录内的可执行文件，不探测 PATH） | 把 ffmpeg.exe 放进 `backend/bin/`（目录不存在就新建），或设 `COLLECTOR_FFMPEG` 为相对 backend/ 的相对路径 |
 | 裁剪时长不符合预期 | `-ss` 与 `-to` 组合语义错误 | 后端使用 `-ss` + `-t <duration>`，起止秒数需传 `start` 与 `end`，且 `end > start` |
 
 ## 6. 安全边界

@@ -30,6 +30,6 @@ set PYTHONSTARTUP=
 REM Optional settings (uncomment only if needed):
 REM set COLLECTOR_API_TOKEN=your-local-token
 REM set COLLECTOR_PROXY=http://127.0.0.1:8902
-REM set COLLECTOR_FFMPEG=C:\path\to\ffmpeg.exe
+REM set COLLECTOR_FFMPEG=bin\ffmpeg.exe
 "%PY%" server.py --host 127.0.0.1 --port 18765
 pause

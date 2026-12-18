@@ -53,7 +53,7 @@ description: 面向内容创作者、运营与独立创业者，在本机搭建�
 | 浏览器 | 不限 | 主流程与浏览器无关；仅可选的 Cookie 同步插件需要 Chrome / Edge / Brave 等 Chromium 内核浏览器 |
 | Python | 3.10 及以上 | 运行本地后端与 `scripts/collector.py`；按 `requirements.txt` 安装固定版本依赖（PyPI 官方源） |
 | Deno | 2.9.8（或兼容稳定版） | 运行 yt-dlp-ejs 的 JS 挑战解算脚本（Node/Bun 不兼容）；下载用第 1 步的直链（点开即直接下载，无需在发布页挑选），解压取 `deno.exe` 放到后端目录 |
-| FFmpeg | 6.1 及以上（已在 8.1.2 验证） | 合并音视频、转 MP3、裁剪片段；从 FFmpeg 官方构建安装并加入 PATH，或用 `COLLECTOR_FFMPEG` 指定路径 |
+| FFmpeg | 8.1.2（固定，已验证） | 合并音视频、转 MP3、裁剪片段；按第 1 步直链下载，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（安全策略要求可执行文件必须位于 Skill 目录内，不支持 PATH 探测） |
 | 端口 | 18765 空闲 | 后端仅监听 `127.0.0.1:18765`，不对公网开放 |
 
 **外部能力与权限说明**：可选插件使用 Chrome 扩展的 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` 权限和 `http://*/*`、`https://*/*` 主机权限（用途：仅在用户点击插件解析或下载时，读取该操作对应标签页站点的已解密 Cookie 并推送给本机后端；插件安装、浏览器启动、切换标签页均不读取任何 Cookie；后端按站点分文件保存）；主流程使用 PyPI 官方包 `flask`、`flask-cors`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（固定版本，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
@@ -76,7 +76,7 @@ python scripts/patch_ejs.py
 Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件：
 
 - Deno 2.9.8：下载 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压出的 `deno.exe` 放到 `backend/deno.exe`
-- FFmpeg 8.1.2：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压后用环境变量 `COLLECTOR_FFMPEG` 指向其中的 `ffmpeg.exe`（或安装进 PATH）；机器已装则跳过
+- FFmpeg 8.1.2：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）。可执行文件必须位于 Skill 目录内（后端只认 `backend/bin/ffmpeg.exe`、`backend/ffmpeg.exe`，或 `COLLECTOR_FFMPEG` 相对 Skill 目录的相对路径；不支持 PATH 探测），机器已装 FFmpeg 的也照此放一份进去
 
 两个压缩包合计约 153 MB，开始下载前应告知用户预计等待时间。
 
