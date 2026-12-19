@@ -37,11 +37,31 @@ function cookieUrlFor(rawUrl) {
   }
 }
 
+// The backend is a LOCAL process. Cookies are account credentials and may
+// only ever be sent to the user's own machine: every configured server URL
+// is normalized through this whitelist before any request is made. Anything
+// that is not plain-HTTP to 127.0.0.1 / localhost / [::1] is rejected, so a
+// tampered or mistyped serverUrl can never exfiltrate cookies off-machine.
+function loopbackServerUrl(raw) {
+  let u;
+  try {
+    u = new URL(String(raw || "").trim());
+  } catch (_) {
+    return null;
+  }
+  if (u.protocol !== "http:") return null; // the local backend speaks plain HTTP only
+  const host = u.hostname.toLowerCase();
+  if (host !== "127.0.0.1" && host !== "localhost" && host !== "[::1]") return null;
+  return u.origin;
+}
+
 async function getBackendConfig() {
   try {
     const saved = await chrome.storage.sync.get({ serverUrl: DEFAULT_SERVER_URL, apiToken: DEFAULT_API_TOKEN });
     return {
-      serverUrl: (saved.serverUrl || DEFAULT_SERVER_URL).replace(/\/$/, ""),
+      // Whitelist-enforced: a saved non-loopback URL is ignored and the
+      // documented default is used instead.
+      serverUrl: loopbackServerUrl(saved.serverUrl) || DEFAULT_SERVER_URL,
       apiToken: saved.apiToken || "",
     };
   } catch (_) {
@@ -111,10 +131,14 @@ async function syncCookiesFor(rawUrls) {
   if (!all.length) return { ok: true, domains: allowed, skipped, synced: 0 };
 
   const { serverUrl, apiToken } = await getBackendConfig();
+  // Defence in depth: re-check the whitelist right before sending. Cookies
+  // are never POSTed anywhere but a loopback address.
+  const base = loopbackServerUrl(serverUrl);
+  if (!base) return { ok: false, reason: "invalid-server", origins: allowed };
   const headers = { "Content-Type": "application/json" };
   if (apiToken) headers["X-API-Token"] = apiToken;
   try {
-    await fetch(`${serverUrl}/cookies`, {
+    await fetch(`${base}/cookies`, {
       method: "POST",
       headers,
       body: JSON.stringify({

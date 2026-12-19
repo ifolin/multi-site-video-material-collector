@@ -13,8 +13,8 @@
 | yt-dlp | 2026.10.21 | PyPI / github.com/yt-dlp/yt-dlp | 站点解析、格式选择、下载 |
 | yt-dlp-ejs | 0.8.0 | PyPI / github.com/yt-dlp/ejs | JS 挑战解算脚本 |
 | curl_cffi | 0.14.0 | PyPI | generic 站点 TLS 指纹模拟，应对 Cloudflare 403 |
-| Deno | 2.9.8（固定） | 主源 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`；国内备选镜像 `https://registry.npmmirror.com/-/binary/deno/v2.9.8/deno-x86_64-pc-windows-msvc.zip`（阿里 npmmirror，实测与主源 SHA-256 一致：`cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`）（解压取 `deno.exe`） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`（或用 `COLLECTOR_DENO` 指定，启动时校验） |
-| FFmpeg | 8.1.2（固定，已验证） | 主源 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`；国内备选镜像 `https://registry.npmmirror.com/-/binary/ffmpeg-static/b6.1.1/ffmpeg-win32-x64`（裸二进制，重命名为 `ffmpeg.exe`，SHA-256 `04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00`，Gyan 构建 6.1.1，满足 6.1+ 最低要求） | 音视频合并、转码、裁剪；解压取出 `ffmpeg.exe` 放到 `backend/bin/`（可执行文件必须位于 Skill 目录内） |
+| Deno | 2.9.8（固定） | 官方 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`；GitHub 不可达时按下方换源规则寻找可核验官方来源（不使用第三方镜像链接）（解压取 `deno.exe`） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`（或用 `COLLECTOR_DENO` 指定，启动时校验） |
+| FFmpeg | 8.1.2（固定，已验证） | 官方 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`；GitHub 不可达时按下方换源规则寻找可核验官方来源（如 winget `Gyan.FFmpeg`） | 音视频合并、转码、裁剪；解压取出 `ffmpeg.exe` 放到 `backend/bin/`（可执行文件必须位于 Skill 目录内） |
 
 依赖固定版本写在 `requirements.txt`。升级 `yt-dlp-ejs` 后必须重跑 `scripts/patch_ejs.py`，否则补丁会被覆盖。
 
@@ -23,7 +23,7 @@
 - Python 缺失时：`winget install -e --id Python.Python.3.12`，或给 python.org 安装包让用户一路「下一步」
 - Deno：下载主源（见上表），先校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压取 `deno.exe` 放到 `backend/`
 - FFmpeg：下载主源（见上表），先校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）；机器已装 FFmpeg 的也照此放一份进去（后端不探测 PATH）
-- **GitHub 直链连接失败或超时时**：不要让用户配代理，直接改用上表的国内备选镜像重试；Python 依赖安装缓慢时改用 `python -m pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/`；无论哪个源，下载后都必须校验 SHA-256，不一致即弃用
+- **GitHub 直链连接失败或超时时**：不要让用户配代理，也不要使用第三方站点/镜像的下载链接；按第 1 节"网络受限时的处理"由 AI 寻找可核验的官方来源（winget 等官方包管理器优先），下载后必须校验 SHA-256，与官方值一致才可使用，不一致即弃用；Python 依赖缓慢时可由 AI 选择官方机构维护的知名 PyPI 镜像站
 - 两个压缩包合计约 153 MB，开始下载前告知用户预计等待时间
 
 ## 2. 对话式 CLI 速查
@@ -80,14 +80,16 @@ Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加
 | 进度卡在 53% / 75% | 代理或 Agent 环境经 `PYTHONPATH` 注入删除拦截，yt-dlp 删除第 50 个临时分片时被阻断 | 用 `scripts/start.bat` 清空 `PYTHONPATH` / `NODE_OPTIONS` 后重启；后端也含进程内 detox |
 | `[generic] Got HTTP Error 403 caused by Cloudflare` | generic 提取器默认不模拟浏览器 TLS 指纹 | 后端已设置 `extractor_args["generic"]["impersonate"]=[""]`（依赖 `curl_cffi`）；若仍需 `cf_clearance`，人工在浏览器完成验证后再同步 Cookie |
 | `ffmpeg not found` | `backend/bin/` 下没有 ffmpeg.exe（后端只认 Skill 目录内的可执行文件，不探测 PATH） | 把 ffmpeg.exe 放进 `backend/bin/`（目录不存在就新建），或设 `COLLECTOR_FFMPEG` 为相对 backend/ 的相对路径 |
-| Deno / FFmpeg 下载超时或连接失败（GitHub 直链） | 用户网络环境访问 GitHub 受限 | 改用上表国内备选镜像（npmmirror）重试并照常校验 SHA-256；Python 依赖换阿里 PyPI 镜像（见上方 AI 自动获取路径）；不要让用户配代理，也不要使用未经校验的第三方来源 |
+| Deno / FFmpeg 下载超时或连接失败（GitHub 直链） | 用户网络环境访问 GitHub 受限 | 不要使用第三方镜像链接；由 AI 寻找可核验的官方来源（优先 winget：`winget install -e --id DenoLand.Deno` / `winget install -e --id Gyan.FFmpeg`），任何来源下载后照常校验 SHA-256；Python 依赖可换官方机构维护的知名 PyPI 镜像站（见上方 AI 自动获取路径）；不要让用户配代理，也不要使用未经校验的第三方构建 |
 | 裁剪时长不符合预期 | `-ss` 与 `-to` 组合语义错误 | 后端使用 `-ss` + `-t <duration>`，起止秒数需传 `start` 与 `end`，且 `end > start` |
 
 ## 6. 安全边界
 
 - `backend/cookies/` 与 `backend/cookies.txt` 含登录凭证，不得外传或提交到版本库；删除用 `cookies-delete`（见第 4 节）
 - Cookie 生命周期：收集范围仅限用户要求同步的站点；用途仅限 yt-dlp 向该站点发起下载时携带；保存在本机 Skill 目录直至用户删除或 Cookie 过期；发送去向仅为该站点本身，无任何第三方或上报通道
+- 后端地址锁定本机回环：插件对配置的 serverUrl 做白名单校验（仅 `127.0.0.1` / `localhost` / `[::1]`，明文 HTTP），非本机地址在读取与保存时一律拒绝；CLI 同样只与本机后端通信
 - Cookie 导入受控：`cookies-import` 仅接受 `backend/cookie-imports/` 内的相对路径（拒绝绝对路径、`..`、符号链接）
 - 后端仅绑定 `127.0.0.1`；默认不启用 `COLLECTOR_API_TOKEN`，若启用需 CLI 传 `--token` 且插件设置页填一致的值
 - 扩展权限最小化：安装时仅授予本机后端主机权限与 API 权限，站点数据权限（`optional_host_permissions`）按站点运行时授权；扩展源码随包明文提供（`extension/`），可完整审计
+- 组件仅从官方来源获取（GitHub 官方发布页 / winget 等官方包管理器），不提供也不使用第三方镜像下载链接；任何来源下载后必须校验 SHA-256
 - 仅采集自己有权保存的内容，遵守目标站点服务条款与版权规定

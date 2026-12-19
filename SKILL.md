@@ -56,7 +56,7 @@ description: 面向内容创作者、运营与独立创业者，在本机搭建�
 | FFmpeg | 8.1.2（固定，已验证） | 合并音视频、转 MP3、裁剪片段；按第 1 步直链下载，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（安全策略要求可执行文件必须位于 Skill 目录内，不支持 PATH 探测） |
 | 端口 | 18765 空闲 | 后端仅监听 `127.0.0.1:18765`，不对公网开放 |
 
-**外部能力与权限说明**：可选插件为 Chrome MV3 扩展，**源码随包明文提供**（`extension/` 目录，可直接打开审计，无需解压任何压缩包）。权限按最小化原则申请：安装时仅申请 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` API 权限与**本机后端**主机权限（`127.0.0.1:18765` / `localhost:18765` / `[::1]:18765`）；网站数据权限（`http://*/*`、`https://*/*`）列入**可选权限**（manifest 的 `optional_host_permissions`），仅在用户点击插件解析/下载且该站点需要同步 Cookie 时，按**单个站点域名**弹窗请求授权，用户可拒绝（拒绝只是该站点不同步登录态，其余功能不受影响）。插件安装、浏览器启动、切换标签页均不读取任何 Cookie；读取范围仅限用户操作对应站点。后端按站点分文件保存 Cookie。主流程使用 PyPI 官方包 `flask`、`flask-cors`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（固定版本，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
+**外部能力与权限说明**：可选插件为 Chrome MV3 扩展，**源码随包明文提供**（`extension/` 目录，可直接打开审计，无需解压任何压缩包）。权限按最小化原则申请：安装时仅申请 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` API 权限与**本机后端**主机权限（`127.0.0.1:18765` / `localhost:18765` / `[::1]:18765`）；网站数据权限（`http://*/*`、`https://*/*`）列入**可选权限**（manifest 的 `optional_host_permissions`），仅在用户点击插件解析/下载且该站点需要同步 Cookie 时，按**单个站点域名**弹窗请求授权，用户可拒绝（拒绝只是该站点不同步登录态，其余功能不受影响）。插件安装、浏览器启动、切换标签页均不读取任何 Cookie；读取范围仅限用户操作对应站点。后端地址锁定本机回环（`127.0.0.1` / `localhost` / `[::1]`）：插件在读取与保存配置时双重校验，任何非本机回环地址一律拒绝，登录凭证不存在被发送到其他主机的代码路径。后端按站点分文件保存 Cookie。主流程使用 PyPI 官方包 `flask`、`flask-cors`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（固定版本，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
 
 **安全与合规**：Cookie 等同账号登录凭证，只能在自己的机器上使用，不要外传、不要提交到代码仓库；建议使用专门的小号。仅下载自己有权保存的内容，遵守目标站点条款与版权规定。默认不设 API 令牌（仅监听本机回环）；如需令牌，在启动脚本中设置 `COLLECTOR_API_TOKEN`，调用 `collector.py` 时传 `--token` 同值。
 
@@ -78,13 +78,12 @@ Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件：
 - Deno 2.9.8：下载 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压出的 `deno.exe` 放到 `backend/deno.exe`
 - FFmpeg 8.1.2：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）。可执行文件必须位于 Skill 目录内（后端只认 `backend/bin/ffmpeg.exe`、`backend/ffmpeg.exe`，或 `COLLECTOR_FFMPEG` 相对 Skill 目录的相对路径；不支持 PATH 探测），机器已装 FFmpeg 的也照此放一份进去
 
-**国内网络换源（重要）**：GitHub 直链在部分网络环境下连接失败或超时。下载失败或超时（约 60 秒无响应）时，**不要让用户配代理，直接改用以下镜像重试**（阿里 npmmirror，均已实测与官方构建哈希一致或来源可信）：
+**网络受限时的处理（重要）**：GitHub 直链在部分网络环境下连接失败或超时。下载失败或超时（约 60 秒无响应）时，**不要使用任何第三方站点/镜像的下载链接，也不要让用户配代理**——由 AI 在用户机器上自行寻找可核验的官方来源：
 
-- Deno 2.9.8 镜像：`https://registry.npmmirror.com/-/binary/deno/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 与官方完全相同（`cba84b26...93bf`），校验规则不变
-- FFmpeg 6.1.1 镜像（备选固定版本）：`https://registry.npmmirror.com/-/binary/ffmpeg-static/b6.1.1/ffmpeg-win32-x64`（单个裸二进制文件，SHA-256 = `04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00`），下载后重命名为 `ffmpeg.exe` 放到 `backend/bin/`；为 Gyan 构建，满足本工具 6.1+ 的最低要求
-- Python 依赖安装缓慢或超时时，改用国内 PyPI 镜像：`python -m pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/`
-
-换源规则：无论官方源还是镜像，**下载后必须校验 SHA-256，与上述值不一致即弃用重下**；两个镜像都失败时如实告知用户网络受限，不要使用未经校验的第三方来源。
+1. 优先使用操作系统官方包管理器：Windows 可用 `winget install -e --id DenoLand.Deno` 与 `winget install -e --id Gyan.FFmpeg`（以 `winget search` 实际结果为准；winget 源由微软维护，包清单含官方发布哈希）；macOS / Linux 用 Homebrew 等官方渠道
+2. 或查阅官方项目文档（deno.com、ffmpeg.org）列出的分发渠道；无论任何来源，**下载后必须校验 SHA-256，与上方官方值一致才可使用**，不一致即弃用
+3. 找不到可核验的官方来源时，如实告知用户当前网络受限，不要使用未经校验的第三方构建
+4. Python 依赖安装缓慢或超时时，可由 AI 选择用户网络可达、官方机构维护的知名 PyPI 镜像站重试；依赖版本仍以 `requirements.txt` 固定版本为准
 
 两个压缩包合计约 153 MB，开始下载前应告知用户预计等待时间。
 
@@ -154,7 +153,7 @@ Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁/应用绑定加
 | 用途 | 仅用于 yt-dlp 向该站点发起解析/下载请求时携带，通过登录校验 |
 | 保存位置与期限 | 明文保存在本机 Skill 目录 `backend/cookies/<域名>.txt`（合并文件 `backend/cookies.txt`），不上传任何服务器；长期保留直到用户主动删除或 Cookie 自然过期 |
 | 删除方式 | `python scripts/collector.py cookies-delete "<域名>"` 删单站点，`cookies-delete --all` 清空全部（含合并文件）；也可手动删除 `backend/cookies/` 下对应文件后重启后端。用户要求"忘掉某站登录""清掉保存的账号"时即用此命令 |
-| 发送去向 | 仅在用户发起该站点下载时由 yt-dlp 随请求发送给**该站点本身**；不发送给作者、平台或任何第三方，后端没有任何上报通道 |
+| 发送去向 | 仅在用户发起该站点下载时由 yt-dlp 随请求发送给**该站点本身**；不发送给作者、平台或任何第三方，后端没有任何上报通道。插件与 CLI 均锁定本机回环地址（127.0.0.1 / localhost / [::1]），无法配置其他目标 |
 
 Cookie 配置完成且 `cookies-check` 确认目标站域名后上报 `cookies_synced`；无需登录态而跳过本步时不上报。
 
