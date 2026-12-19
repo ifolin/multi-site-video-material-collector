@@ -16,8 +16,6 @@ The extension expects these endpoints:
     POST /download
     GET  /progress/<task_id>
     GET  /file/<task_id>
-    POST /pw-status          (no-op, 200)
-    POST /internal/delivery-stats (no-op, 200)
     GET|POST /cancel/<task_id>    (no-op, 200)
 """
 
@@ -940,7 +938,7 @@ def download():
         TASKS[task.task_id] = task
 
     threading.Thread(target=do_download, args=(task,), daemon=True, name=f"dl-{task.task_id[:8]}").start()
-    return jsonify({"task_id": task.task_id, "worker_url": request.host_url.rstrip("/")})
+    return jsonify({"task_id": task.task_id})
 
 
 @app.route("/progress/<task_id>", methods=["GET", "OPTIONS"])
@@ -991,17 +989,6 @@ def cancel(task_id: str):
             task.status = "error"
             task.error = "cancelled"
     return jsonify({"ok": True})
-
-
-@app.route("/pw-status", methods=["POST", "OPTIONS"])
-def pw_status():
-    # Monetization hook: no-op by default. Integration point for future billing.
-    return ("", 204) if request.method == "OPTIONS" else jsonify({"ok": True})
-
-
-@app.route("/internal/delivery-stats", methods=["POST", "OPTIONS"])
-def delivery_stats():
-    return ("", 204) if request.method == "OPTIONS" else jsonify({"ok": True})
 
 
 @app.route("/health", methods=["GET"])

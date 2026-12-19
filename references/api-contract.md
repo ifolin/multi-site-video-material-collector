@@ -5,8 +5,6 @@
 ```
 Content-Type: application/json
 X-API-Token: <apiToken，默认本地自建值>
-X-User-ID: <chrome.storage.sync.userId，随机 UUID>
-X-Brand: video-material-collector
 ```
 
 ## 1. 列出画质 — `POST /formats`
@@ -63,13 +61,11 @@ X-Brand: video-material-collector
 
 响应体：
 ```json
-{ "task_id": "uuid", "worker_url": "http://127.0.0.1:18765" }
+{ "task_id": "uuid" }
 ```
 
 前端行为：
-- `429` 且 `detail.code === "daily_limit_reached"` → 每日限额提示
-- `429` 且 `detail` 字符串含 "wait" → 稍后重试提示
-- 把 `task_id` / `worker_url` 写入 URL query，随后轮询 `worker_url`
+- 把 `task_id` 写入 URL query（便于刷新后恢复进度），随后轮询本机后端 `/progress/{task_id}`
 
 ## 3. 查询进度 — `GET /progress/{task_id}`
 
@@ -101,11 +97,9 @@ X-Brand: video-material-collector
 
 带同样的三个 `X-*` 请求头（`chrome.downloads.download` 的 `headers` 参数）。响应为文件二进制流。
 
-## 5. 可选辅助端点（可空实现）
+## 5. 取消任务 — `GET|POST /cancel/{task_id}?token=...`
 
-- `POST /pw-status` — 付费墙状态上报，可 200 空响应
-- `POST /internal/delivery-stats` — 下载耗时统计，可 200 空响应
-- `GET|POST /cancel/{task_id}?token=...` — 取消任务（页面关闭时 sendBeacon），可 200 空响应
+- 取消排队中或进行中的任务（页面关闭时 sendBeacon 触发；目标恒为本机后端）
 
 ## 6. Cookie 同步 — `POST /cookies`
 
@@ -168,4 +162,4 @@ Cookie 是账号登录凭证，只存在用户本机；本端点是文档化的�
 
 - 插件是 **Manifest V3**，`download.html` 通过 `chrome.downloads.download({url, headers})` 拉取文件；本地后端必须允许跨域（CORS）并接受自定义请求头。
 - 前端不解析后端返回的文件名路径，`download_name` 就是保存用的文件名。
-- 服务端返回的 `worker_url` 可以是与 `/formats` 不同的地址（原设计支持独立 worker）；本地自建直接填 `http://127.0.0.1:18765`。
+- 后端地址在前端代码内硬编码锁定为本机回环（`127.0.0.1` / `localhost` / `[::1]`），不存在独立 worker；所有请求（含页面关闭时的取消 beacon）都只会发往本机。
