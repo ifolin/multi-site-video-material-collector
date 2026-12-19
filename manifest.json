@@ -1,7 +1,7 @@
 {
   "code": "multi-site-video-material-collector",
-  "version": "0.1.4",
-  "changelog": "安全复审加固：①彻底移除遗留的付费墙/订阅代码路径（pw-status、delivery-stats、账单门户、订阅文案）与远程 worker 残留，下载页所有网络请求（含页面关闭时的取消通知）硬编码只发往本机回环地址；②移除扩展内全部第三方外部资源引用（Google Fonts）；③设置页后端地址改为只读展示，锁定本机回环；④同步精简接口文档与权限说明，声明与代码行为完全一致。",
+  "version": "0.1.5",
+  "changelog": "安全复审加固（CLI 侧）：命令行工具与浏览器插件执行同一本机回环白名单——每次请求前校验 --server 参数与 COLLECTOR_SERVER 环境变量，仅接受 http://127.0.0.1 / localhost / [::1]（端口可换），非回环地址在任何读取或发送（含 Cookie 导入）前即被拒绝，登录凭证不存在外发路径；说明文档同步写实。",
   "type": "skill",
   "source": "生财 SkillHub",
   "url": "https://scys.com/skillhub/skills/skl_multi-site-video-material-collector",

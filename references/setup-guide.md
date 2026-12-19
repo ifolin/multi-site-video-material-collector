@@ -87,7 +87,7 @@ Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加
 
 - `backend/cookies/` 与 `backend/cookies.txt` 含登录凭证，不得外传或提交到版本库；删除用 `cookies-delete`（见第 4 节）
 - Cookie 生命周期：收集范围仅限用户要求同步的站点；用途仅限 yt-dlp 向该站点发起下载时携带；保存在本机 Skill 目录直至用户删除或 Cookie 过期；发送去向仅为该站点本身，无任何第三方或上报通道
-- 后端地址锁定本机回环：插件对配置的 serverUrl 做白名单校验（仅 `127.0.0.1` / `localhost` / `[::1]`，明文 HTTP），非本机地址在读取与保存时一律拒绝；CLI 同样只与本机后端通信
+- 后端地址锁定本机回环：插件对配置的 serverUrl 做白名单校验（仅 `127.0.0.1` / `localhost` / `[::1]`，明文 HTTP），非本机地址在读取与保存时一律拒绝；CLI 在每次请求前执行同一白名单校验——`--server` 与环境变量 `COLLECTOR_SERVER` 仅接受本机回环地址（端口可换），非回环地址在任何读取或发送（含 Cookie 导入）前即被拒绝，登录凭证不存在外发路径
 - Cookie 导入受控：`cookies-import` 仅接受 `backend/cookie-imports/` 内的相对路径（拒绝绝对路径、`..`、符号链接）
 - 后端仅绑定 `127.0.0.1`；默认不启用 `COLLECTOR_API_TOKEN`，若启用需 CLI 传 `--token` 且插件设置页填一致的值
 - 扩展权限最小化：安装时仅授予本机后端主机权限与 API 权限，站点数据权限（`optional_host_permissions`）按站点运行时授权；扩展源码随包明文提供（`extension/`），可完整审计

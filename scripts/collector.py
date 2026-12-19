@@ -11,12 +11,36 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 DEFAULT_SERVER = os.environ.get("COLLECTOR_SERVER") or "http://127.0.0.1:18765"
 DEFAULT_TOKEN = os.environ.get("COLLECTOR_API_TOKEN") or ""
 TIMEOUT = 30
+
+# The CLI only ever talks to the local backend. This is the same whitelist the
+# browser extension enforces: plain http to 127.0.0.1 / localhost / [::1] only
+# (port may vary). Everything else — remote hosts, https, userinfo tricks — is
+# rejected before any request is made, so cookie content can never be sent
+# off-machine via --server or COLLECTOR_SERVER.
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def loopback_server_url(raw):
+    """Return a normalized loopback base URL, or None if rejected."""
+    try:
+        u = urllib.parse.urlparse(str(raw or "").strip())
+    except ValueError:
+        return None
+    if u.scheme.lower() != "http":
+        return None
+    if "@" in (u.netloc or ""):
+        return None
+    host = (u.hostname or "").lower()
+    if host not in LOOPBACK_HOSTS:
+        return None
+    return f"http://{u.netloc}"
 
 
 def emit(obj, code=0):
@@ -25,7 +49,16 @@ def emit(obj, code=0):
 
 
 def request(method, path, payload=None, server=DEFAULT_SERVER, token=DEFAULT_TOKEN, timeout=TIMEOUT):
-    url = server.rstrip("/") + path
+    base = loopback_server_url(server)
+    if not base:
+        emit({
+            "ok": False,
+            "error": f"backend address rejected: {server}",
+            "hint": "the CLI only talks to the local backend (http://127.0.0.1, http://localhost "
+                    "or http://[::1]; port may vary); non-loopback addresses are refused before any "
+                    "read or send, including cookie imports",
+        }, 1)
+    url = base.rstrip("/") + path
     data = None
     headers = {}
     if payload is not None:
@@ -52,7 +85,7 @@ def request(method, path, payload=None, server=DEFAULT_SERVER, token=DEFAULT_TOK
     except urllib.error.URLError as exc:
         emit({
             "ok": False,
-            "error": f"cannot reach local backend at {server}: {exc.reason}",
+            "error": f"cannot reach local backend at {base}: {exc.reason}",
             "hint": "start scripts/start.bat first, then check http://127.0.0.1:18765/health",
         }, 1)
 
@@ -293,7 +326,7 @@ def cmd_cookies_check(args):
 
 def main():
     p = argparse.ArgumentParser(description="Video Material Collector local backend CLI")
-    p.add_argument("--server", default=DEFAULT_SERVER, help="backend base URL (default: %(default)s)")
+    p.add_argument("--server", default=DEFAULT_SERVER, help="backend base URL — loopback only (http://127.0.0.1, http://localhost or http://[::1]; port may vary; default: %(default)s)")
     p.add_argument("--token", default=DEFAULT_TOKEN, help="COLLECTOR_API_TOKEN if enabled on the backend")
     sub = p.add_subparsers(dest="cmd", required=True)
 
