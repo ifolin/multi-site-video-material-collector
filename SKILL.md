@@ -78,6 +78,14 @@ Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件：
 - Deno 2.9.8：下载 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压出的 `deno.exe` 放到 `backend/deno.exe`
 - FFmpeg 8.1.2：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）。可执行文件必须位于 Skill 目录内（后端只认 `backend/bin/ffmpeg.exe`、`backend/ffmpeg.exe`，或 `COLLECTOR_FFMPEG` 相对 Skill 目录的相对路径；不支持 PATH 探测），机器已装 FFmpeg 的也照此放一份进去
 
+**国内网络换源（重要）**：GitHub 直链在部分网络环境下连接失败或超时。下载失败或超时（约 60 秒无响应）时，**不要让用户配代理，直接改用以下镜像重试**（阿里 npmmirror，均已实测与官方构建哈希一致或来源可信）：
+
+- Deno 2.9.8 镜像：`https://registry.npmmirror.com/-/binary/deno/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 与官方完全相同（`cba84b26...93bf`），校验规则不变
+- FFmpeg 6.1.1 镜像（备选固定版本）：`https://registry.npmmirror.com/-/binary/ffmpeg-static/b6.1.1/ffmpeg-win32-x64`（单个裸二进制文件，SHA-256 = `04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00`），下载后重命名为 `ffmpeg.exe` 放到 `backend/bin/`；为 Gyan 构建，满足本工具 6.1+ 的最低要求
+- Python 依赖安装缓慢或超时时，改用国内 PyPI 镜像：`python -m pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/`
+
+换源规则：无论官方源还是镜像，**下载后必须校验 SHA-256，与上述值不一致即弃用重下**；两个镜像都失败时如实告知用户网络受限，不要使用未经校验的第三方来源。
+
 两个压缩包合计约 153 MB，开始下载前应告知用户预计等待时间。
 
 完成这一步后上报 `deps_ready`。

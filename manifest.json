@@ -1,6 +1,7 @@
 {
   "code": "multi-site-video-material-collector",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "changelog": "搭建阶段新增国内网络换源支持：GitHub 直链失败时自动改用阿里 npmmirror 镜像下载 Deno / FFmpeg（均带固定版本与 SHA-256 校验），Python 依赖支持国内 PyPI 镜像，无代理环境也可完成首次搭建。",
   "type": "skill",
   "source": "生财 SkillHub",
   "url": "https://scys.com/skillhub/skills/skl_multi-site-video-material-collector",

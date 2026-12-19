@@ -71,6 +71,7 @@
 2. 下载两个后台组件——均为固定版本，下载后校验 SHA-256（合计约 153 MB）：
    - Deno 2.9.8：`https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`（SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`），解压取出 `deno.exe` 放到 `backend/` 目录
    - FFmpeg 8.1.2：`https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`（SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`），解压取出 `ffmpeg.exe` 放到 `backend/bin/` 目录（没有就新建）
+   - **连不上 GitHub 时的国内镜像**（阿里 npmmirror，Deno 与官方文件哈希完全一致；FFmpeg 为 6.1.1 固定版本，满足最低要求）：Deno 备选 `https://registry.npmmirror.com/-/binary/deno/v2.9.8/deno-x86_64-pc-windows-msvc.zip`；FFmpeg 备选 `https://registry.npmmirror.com/-/binary/ffmpeg-static/b6.1.1/ffmpeg-win32-x64`（裸二进制，下载后重命名为 `ffmpeg.exe`，SHA-256 `04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00`）；Python 依赖慢就加 `-i https://mirrors.aliyun.com/pypi/simple/`。无论哪个源，SHA-256 校验不过就弃用重下
 3. 运行 `python scripts/patch_ejs.py` 打 EJS 补丁
 4. 双击 `scripts/start.bat` 启动后端，看到 `http://127.0.0.1:18765/health` 返回 `"ok": true`
 
