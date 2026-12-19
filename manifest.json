@@ -1,7 +1,7 @@
 {
   "code": "multi-site-video-material-collector",
   "version": "0.1.5",
-  "changelog": "安全复审加固（CLI 侧）：命令行工具与浏览器插件执行同一本机回环白名单——每次请求前校验 --server 参数与 COLLECTOR_SERVER 环境变量，仅接受 http://127.0.0.1 / localhost / [::1]（端口可换），非回环地址在任何读取或发送（含 Cookie 导入）前即被拒绝，登录凭证不存在外发路径；说明文档同步写实。",
+  "changelog": "安全复审加固：①CLI 与浏览器插件执行同一本机回环白名单——每次请求前校验 --server 参数与 COLLECTOR_SERVER 环境变量，非回环地址在任何读取或发送（含 Cookie 导入）前即被拒绝；②后端入站防护：Host 头必须为本机回环（防 DNS rebinding），跨域响应头仅对浏览器扩展来源放行，任意网页无法驱动本地后端或读取其响应（含用已存登录态发起的下载）；③移除 flask-cors 依赖，跨域控制由后端自行实现，声明与代码行为完全一致。",
   "type": "skill",
   "source": "生财 SkillHub",
   "url": "https://scys.com/skillhub/skills/skl_multi-site-video-material-collector",

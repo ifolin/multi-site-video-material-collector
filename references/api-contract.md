@@ -160,6 +160,6 @@ Cookie 是账号登录凭证，只存在用户本机；本端点是文档化的�
 
 ## 8. 关键约束
 
-- 插件是 **Manifest V3**，`download.html` 通过 `chrome.downloads.download({url, headers})` 拉取文件；本地后端必须允许跨域（CORS）并接受自定义请求头。
+- 插件是 **Manifest V3**，`download.html` 通过 `chrome.downloads.download({url, headers})` 拉取文件；本地后端仅对浏览器扩展来源（`chrome-extension://`）放行跨域与自定义请求头（其余来源无 CORS 头，浏览器拒绝跨站调用），并要求 Host 头为本机回环。
 - 前端不解析后端返回的文件名路径，`download_name` 就是保存用的文件名。
 - 后端地址在前端代码内硬编码锁定为本机回环（`127.0.0.1` / `localhost` / `[::1]`），不存在独立 worker；所有请求（含页面关闭时的取消 beacon）都只会发往本机。

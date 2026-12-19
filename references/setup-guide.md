@@ -8,8 +8,7 @@
 |---|---|---|---|
 | 浏览器 | 不限 | — | 主流程通过对话框发链接，与浏览器无关；仅可选 Cookie 同步插件需 Chromium 内核（Chrome / Edge / Brave） |
 | Python | 3.10+ | python.org | 运行后端与 CLI |
-| flask | 3.1.0 | PyPI | 本地 HTTP 服务与 CORS |
-| flask-cors | 5.0.1 | PyPI | 允许可选插件跨域调用 |
+| flask | 3.1.0 | PyPI | 本地 HTTP 服务；跨域响应头由后端自行控制（仅放行浏览器扩展来源） |
 | yt-dlp | 2026.10.21 | PyPI / github.com/yt-dlp/yt-dlp | 站点解析、格式选择、下载 |
 | yt-dlp-ejs | 0.8.0 | PyPI / github.com/yt-dlp/ejs | JS 挑战解算脚本 |
 | curl_cffi | 0.14.0 | PyPI | generic 站点 TLS 指纹模拟，应对 Cloudflare 403 |
@@ -89,7 +88,7 @@ Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加
 - Cookie 生命周期：收集范围仅限用户要求同步的站点；用途仅限 yt-dlp 向该站点发起下载时携带；保存在本机 Skill 目录直至用户删除或 Cookie 过期；发送去向仅为该站点本身，无任何第三方或上报通道
 - 后端地址锁定本机回环：插件对配置的 serverUrl 做白名单校验（仅 `127.0.0.1` / `localhost` / `[::1]`，明文 HTTP），非本机地址在读取与保存时一律拒绝；CLI 在每次请求前执行同一白名单校验——`--server` 与环境变量 `COLLECTOR_SERVER` 仅接受本机回环地址（端口可换），非回环地址在任何读取或发送（含 Cookie 导入）前即被拒绝，登录凭证不存在外发路径
 - Cookie 导入受控：`cookies-import` 仅接受 `backend/cookie-imports/` 内的相对路径（拒绝绝对路径、`..`、符号链接）
-- 后端仅绑定 `127.0.0.1`；默认不启用 `COLLECTOR_API_TOKEN`，若启用需 CLI 传 `--token` 且插件设置页填一致的值
+- 后端仅绑定 `127.0.0.1`；Host 头必须为本机回环（防 DNS rebinding），跨域响应头仅对浏览器扩展来源（`chrome-extension://`）放行——任意网页无法驱动本地后端或读取其响应（包括用已存登录态发起的下载）；默认不启用 `COLLECTOR_API_TOKEN`，若启用需 CLI 传 `--token` 且插件设置页填一致的值
 - 扩展权限最小化：安装时仅授予本机后端主机权限与 API 权限，站点数据权限（`optional_host_permissions`）按站点运行时授权；扩展源码随包明文提供（`extension/`），可完整审计
 - 组件仅从官方来源获取（GitHub 官方发布页 / winget 等官方包管理器），不提供也不使用第三方镜像下载链接；任何来源下载后必须校验 SHA-256
 - 仅采集自己有权保存的内容，遵守目标站点服务条款与版权规定

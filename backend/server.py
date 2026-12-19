@@ -37,7 +37,6 @@ from pathlib import Path
 from typing import Any
 
 from flask import Flask, Response, jsonify, request, send_file
-from flask_cors import CORS
 
 # --- Sandbox shim detoxification -------------------------------------------
 # When launched from inside WorkBuddy, PYTHONPATH injects a sitecustomize.py
@@ -231,7 +230,21 @@ GENERIC_IMPERSONATE = os.environ.get("COLLECTOR_GENERIC_IMPERSONATE", "1").lower
     "1", "true", "yes")
 
 app = Flask(__name__)
-CORS(app, resources={r"/*": {"origins": "*"}}, allow_headers=["*"], expose_headers=["*"])
+
+# Loopback Host enforcement helper: rejects requests whose Host header names a
+# non-loopback machine. This blocks DNS-rebinding pages (a remote hostname that
+# resolves to 127.0.0.1) and any caller addressing the backend through the
+# machine's LAN name or IP.
+def loopback_host_header(host_header: str) -> str:
+    h = (host_header or "").strip().lower()
+    if not h:
+        return ""
+    if h.startswith("["):           # IPv6 literal, e.g. "[::1]:18765"
+        end = h.find("]")
+        return h[1:end] if end > 0 else ""
+    if ":" in h:
+        h = h.rsplit(":", 1)[0]     # strip port
+    return h
 
 # --------------------------------------------------------------------------- #
 # Progress / task state
@@ -642,6 +655,10 @@ def finish_task(task: Task, path: Path, download_name: str) -> None:
 
 @app.before_request
 def guard():
+    # Only serve requests actually addressed to the local machine: the Host
+    # header must name 127.0.0.1 / localhost / [::1] (port may vary).
+    if loopback_host_header(request.host) not in ("127.0.0.1", "localhost", "::1"):
+        return jsonify({"detail": "backend only serves loopback requests"}), 403
     # Health endpoint stays public for uptime monitoring / container probes.
     # OPTIONS is the CORS preflight: browsers never attach custom headers like
     # X-API-Token to it, so it must bypass auth or every cross-origin POST fails.
@@ -653,14 +670,23 @@ def guard():
 
 @app.after_request
 def add_cors(resp):
-    resp.headers["Access-Control-Allow-Origin"] = "*"
-    resp.headers["Access-Control-Allow-Headers"] = "*"
-    resp.headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS"
-    # Chrome Private Network Access: extension page (chrome-extension://) is a
-    # secure origin calling http://127.0.0.1, which is a less-private target.
-    # Without this header Chrome blocks the preflight with "Failed to fetch".
-    if request.headers.get("Access-Control-Request-Private-Network"):
-        resp.headers["Access-Control-Allow-Private-Network"] = "true"
+    # Cross-origin access is granted ONLY to browser-extension pages
+    # (chrome-extension://...). Plain web pages get no CORS headers, so the
+    # browser blocks them from driving this backend or reading its responses
+    # (no drive-by POSTs riding on the user's stored credentials).
+    origin = (request.headers.get("Origin") or "").strip()
+    if origin.lower().startswith("chrome-extension://"):
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        if request.method == "OPTIONS":
+            resp.headers["Access-Control-Allow-Headers"] = (
+                request.headers.get("Access-Control-Request-Headers")
+                or "Content-Type, X-API-Token")
+            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        # Chrome Private Network Access: extension page (chrome-extension://)
+        # is a secure origin calling http://127.0.0.1, a less-private target.
+        # Without this header Chrome blocks the preflight with "Failed to fetch".
+        if request.headers.get("Access-Control-Request-Private-Network"):
+            resp.headers["Access-Control-Allow-Private-Network"] = "true"
     return resp
 
 
