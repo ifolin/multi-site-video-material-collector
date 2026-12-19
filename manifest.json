@@ -1,7 +1,7 @@
 {
   "code": "multi-site-video-material-collector",
-  "version": "0.1.1",
-  "changelog": "搭建阶段新增国内网络换源支持：GitHub 直链失败时自动改用阿里 npmmirror 镜像下载 Deno / FFmpeg（均带固定版本与 SHA-256 校验），Python 依赖支持国内 PyPI 镜像，无代理环境也可完成首次搭建。",
+  "version": "0.1.2",
+  "changelog": "安全加固：①Cookie 导入改为受控目录（backend/cookie-imports/），仅接受目录内相对路径，拒绝绝对路径、.. 与符号链接；②新增 cookies-delete 命令与删除接口，登录凭证可按站点或一键全部清除，文档明确收集范围、用途、保存期限、删除方式与发送去向；③浏览器插件以明文源码随包提供（免解压、可直接审计），主机权限最小化为本机后端，网站数据权限改为按站点运行时授权。",
   "type": "skill",
   "source": "生财 SkillHub",
   "url": "https://scys.com/skillhub/skills/skl_multi-site-video-material-collector",

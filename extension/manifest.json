@@ -31,13 +31,11 @@
    "host_permissions": [
       "http://127.0.0.1:18765/*",
       "http://localhost:18765/*",
-      "http://[::1]:18765/*",
-      "https://www.youtube.com/*",
-      "https://youtube.com/*",
-      "https://www.google.com/*",
-      "https://google.com/*",
+      "http://[::1]:18765/*"
+   ],
+   "optional_host_permissions": [
       "http://*/*",
       "https://*/*"
    ],
-   "version": "1.4"
+   "version": "1.5"
 }

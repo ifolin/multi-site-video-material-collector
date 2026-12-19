@@ -134,7 +134,37 @@ X-Brand: video-material-collector
 
 后端按可注册域名分组存入 `backend/cookies/<域名>.txt`，再合并成 `cookies.txt`；同站点新值覆盖旧值，不同站点互不覆盖。`count` / `domains` 为可选诊断字段，旧版只发 `content` 也能正常工作。
 
-## 7. 关键约束
+## 7. Cookie 删除 — `POST /cookies/delete`
+
+Cookie 是账号登录凭证，只存在用户本机；本端点是文档化的删除路径（对应 CLI `cookies-delete`）。
+
+请求体（二选一）：
+
+```json
+{ "site": "bilibili.com" }
+```
+
+```json
+{ "all": true }
+```
+
+响应体（单站点）：
+
+```json
+{ "ok": true, "deleted": ["bilibili.com"], "already_empty": false, "total_rows": 20 }
+```
+
+响应体（全部）：
+
+```json
+{ "ok": true, "deleted": ["bilibili.com", "youtube.com"], "merged_file_removed": true }
+```
+
+行为：`site` 按可注册域名归一化后删除 `backend/cookies/<域名>.txt` 并重建合并文件；`all` 清空 `backend/cookies/` 并删除 `backend/cookies.txt`，此后 yt-dlp 不再携带任何 Cookie。`site` 未存过时返回 `"already_empty": true`（幂等）。
+
+> 另：`scripts/collector.py cookies-import` 仅接受 `backend/cookie-imports/` 目录内的相对路径文件；绝对路径、`..` 与符号链接一律拒绝，导入步骤不能被用于读取其他本地文件。
+
+## 8. 关键约束
 
 - 插件是 **Manifest V3**，`download.html` 通过 `chrome.downloads.download({url, headers})` 拉取文件；本地后端必须允许跨域（CORS）并接受自定义请求头。
 - 前端不解析后端返回的文件名路径，`download_name` 就是保存用的文件名。

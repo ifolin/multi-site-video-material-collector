@@ -49,6 +49,28 @@ async function getBackendConfig() {
   }
 }
 
+// Site cookies live behind optional host permissions (see manifest.json):
+// installing the extension grants access ONLY to the local backend. For each
+// target site we check the per-origin permission and, when missing, try to
+// request it (succeeds in a user-gesture context such as the popup; in the
+// service worker the gesture may be lost, in which case the caller — popup
+// or download page — requests it before sending the sync message). Sites the
+// user has not granted are skipped and reported, never read.
+async function ensureOriginPermission(url) {
+  const pattern = url + "*"; // url is an origin ending in "/"
+  try {
+    const granted = await chrome.permissions.contains({ origins: [pattern] });
+    if (granted) return true;
+  } catch (_) {
+    return false;
+  }
+  try {
+    return await chrome.permissions.request({ origins: [pattern] });
+  } catch (_) {
+    return false; // no user gesture here; caller handles it
+  }
+}
+
 // Sync cookies for explicit, user-triggered sites only. Callers pass the URL
 // of the page the user is acting on; nothing else is ever read.
 async function syncCookiesFor(rawUrls) {
@@ -59,9 +81,19 @@ async function syncCookiesFor(rawUrls) {
   }
   if (!targets.length) return { ok: false, reason: "no-syncable-site" };
 
+  const allowed = [];
+  const skipped = [];
+  for (const url of targets) {
+    if (await ensureOriginPermission(url)) allowed.push(url);
+    else skipped.push(url);
+  }
+  if (!allowed.length) {
+    return { ok: false, reason: "needs-permission", origins: skipped };
+  }
+
   const all = [];
   const seen = new Set();
-  for (const url of targets) {
+  for (const url of allowed) {
     let batch = [];
     try {
       batch = await chrome.cookies.getAll({ url });
@@ -76,7 +108,7 @@ async function syncCookiesFor(rawUrls) {
       }
     }
   }
-  if (!all.length) return { ok: true, domains: targets, synced: 0 };
+  if (!all.length) return { ok: true, domains: allowed, skipped, synced: 0 };
 
   const { serverUrl, apiToken } = await getBackendConfig();
   const headers = { "Content-Type": "application/json" };
@@ -94,7 +126,7 @@ async function syncCookiesFor(rawUrls) {
   } catch (_) {
     return { ok: false, reason: "backend-offline" };
   }
-  return { ok: true, domains: targets, synced: all.length };
+  return { ok: true, domains: allowed, skipped, synced: all.length };
 }
 
 // One-time migration: a serverUrl saved in chrome.storage before the port

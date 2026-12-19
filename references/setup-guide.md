@@ -37,7 +37,9 @@ python scripts/collector.py download "<网址>" --format-id "137" --ext mp4 --wa
 python scripts/collector.py download "<网址>" --format-id bestaudio --ext mp3 --audio-quality 320 --wait
 python scripts/collector.py download "<网址>" --format-id "137" --ext mp4 --start 10 --end 25 --wait
 python scripts/collector.py cookies-check
-python scripts/collector.py cookies-import "<导出的 cookie 文件路径>"
+python scripts/collector.py cookies-import "<backend/cookie-imports/ 内的文件名>"
+python scripts/collector.py cookies-delete "<域名>"
+python scripts/collector.py cookies-delete --all
 ```
 
 若后端启用了 `COLLECTOR_API_TOKEN`，所有命令追加 `--token "<同值>"`；若换了端口，追加 `--server "http://127.0.0.1:<新端口>"`。
@@ -57,14 +59,15 @@ netsh interface ipv4 show excludedportrange protocol=tcp
 Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加密报 `PermissionError`，所以登录态需通过以下两种低成本方式之一获取：
 
 - **方式 A（推荐）：可选插件自动同步（按需触发）**
-  插件通过 Chrome 的 `chrome.cookies` API 读取浏览器已解密的 Cookie，绕过数据库加密限制；转 Netscape 格式后 POST 到后端 `/cookies`。Chrome / Edge / Brave 均可加载；Firefox / Safari 不适用。加载一次并允许数据权限后，**仅在用户点击插件解析或下载时**读取该操作对应标签页站点的 Cookie 并推送；插件安装、浏览器启动、切换标签页均不读取任何 Cookie。
-- **方式 B：导出文件一键导入**
-  用任意浏览器的 Cookie 导出扩展导出 Netscape `cookies.txt` 或 JSON 数组，执行 `python scripts/collector.py cookies-import "<文件路径>"`，脚本自动转换并 POST 到 `/cookies`，不需要手动改格式、命名或找目录。
+  插件源码随包明文提供（`extension/` 目录，可直接审计）。Chrome 的 `chrome.cookies` API 读取浏览器已解密 Cookie，绕过数据库加密限制；转 Netscape 格式后 POST 到后端 `/cookies`。Chrome / Edge / Brave 均可加载；Firefox / Safari 不适用。主机权限最小化：安装时只授予本机后端（`127.0.0.1:18765`），站点数据权限按**单个站点域名**在首次使用时弹窗请求，拒绝则该站点不同步、其余功能不受影响。**仅在用户点击插件解析或下载时**读取该操作对应站点的 Cookie 并推送；插件安装、浏览器启动、切换标签页均不读取任何 Cookie。
+- **方式 B：导出文件一键导入（受控目录）**
+  用任意浏览器的 Cookie 导出扩展导出 Netscape `cookies.txt` 或 JSON 数组，放进 Skill 目录的 `backend/cookie-imports/` 文件夹（不存在就新建），然后执行 `python scripts/collector.py cookies-import "<文件名>"`。**只接受该目录内的相对路径**——绝对路径、`..` 与符号链接一律拒绝，导入步骤无法被用于读取其他本地文件。脚本自动转换并 POST 到 `/cookies`。
 
 后端按可注册域名分组存入 `backend/cookies/<域名>.txt`，再合并成 `backend/cookies.txt` 供 yt-dlp 使用；同站点新值覆盖旧值，不同站点互不覆盖。用 `cookies-check` 查看当前已同步的域名。
 
 - 有效期：YouTube 登录 Cookie 通常能维持数周至数月；报 bot 校验时先重新登录并重新同步
 - 手动补给：也可以把 Netscape 格式文件直接命名为 `<域名>.txt` 放进 `backend/cookies/`
+- 删除凭证：`python scripts/collector.py cookies-delete "<域名>"` 删单站点；`--all` 清空全部（含合并文件 `backend/cookies.txt`），等价于 `POST /cookies/delete`。用户要求"忘掉某站登录"或不再使用本工具时执行
 
 ## 5. 故障对照表
 
@@ -82,6 +85,9 @@ Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加
 
 ## 6. 安全边界
 
-- `backend/cookies/` 与 `backend/cookies.txt` 含登录凭证，不得外传或提交到版本库
+- `backend/cookies/` 与 `backend/cookies.txt` 含登录凭证，不得外传或提交到版本库；删除用 `cookies-delete`（见第 4 节）
+- Cookie 生命周期：收集范围仅限用户要求同步的站点；用途仅限 yt-dlp 向该站点发起下载时携带；保存在本机 Skill 目录直至用户删除或 Cookie 过期；发送去向仅为该站点本身，无任何第三方或上报通道
+- Cookie 导入受控：`cookies-import` 仅接受 `backend/cookie-imports/` 内的相对路径（拒绝绝对路径、`..`、符号链接）
 - 后端仅绑定 `127.0.0.1`；默认不启用 `COLLECTOR_API_TOKEN`，若启用需 CLI 传 `--token` 且插件设置页填一致的值
+- 扩展权限最小化：安装时仅授予本机后端主机权限与 API 权限，站点数据权限（`optional_host_permissions`）按站点运行时授权；扩展源码随包明文提供（`extension/`），可完整审计
 - 仅采集自己有权保存的内容，遵守目标站点服务条款与版权规定

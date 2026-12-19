@@ -852,6 +852,53 @@ def receive_cookies():
     })
 
 
+@app.route("/cookies/delete", methods=["POST", "OPTIONS"])
+def delete_cookies():
+    """Delete stored cookie credentials.
+
+    Cookies are account credentials kept on the user's machine only. This
+    endpoint is the documented deletion path (see SKILL.md cookie lifecycle
+    notes): a single registrable site, or everything at once. After a
+    single-site delete the merged cookies.txt is rebuilt; deleting all also
+    removes the merged file so yt-dlp stops sending credentials entirely.
+    """
+    if request.method == "OPTIONS":
+        return "", 204
+    body = request.get_json(silent=True) or {}
+    with COOKIE_LOCK:
+        if body.get("all"):
+            removed = []
+            for path in COOKIE_STORE_DIR.glob("*.txt"):
+                try:
+                    path.unlink()
+                    removed.append(path.stem)
+                except OSError:
+                    pass
+            try:
+                Path(COOKIEFILE).unlink(missing_ok=True)
+            except OSError:
+                pass
+            return jsonify({"ok": True, "deleted": removed, "merged_file_removed": True})
+        site = (body.get("site") or "").strip().lower().lstrip(".")
+        if not site:
+            return jsonify({"detail": "provide 'site' (registrable domain, e.g. bilibili.com) or 'all': true"}), 400
+        norm = cookie_site(site)
+        path = cookie_store_path(norm)
+        existed = path.is_file()
+        if existed:
+            try:
+                path.unlink()
+            except OSError as exc:
+                return jsonify({"detail": f"delete failed: {exc}"}), 500
+        total = rebuild_cookiefile()
+    return jsonify({
+        "ok": True,
+        "deleted": [norm] if existed else [],
+        "already_empty": not existed,
+        "total_rows": total,
+    })
+
+
 @app.route("/formats", methods=["POST", "OPTIONS"])
 def formats():
     if request.method == "OPTIONS":

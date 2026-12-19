@@ -56,7 +56,7 @@ description: 面向内容创作者、运营与独立创业者，在本机搭建�
 | FFmpeg | 8.1.2（固定，已验证） | 合并音视频、转 MP3、裁剪片段；按第 1 步直链下载，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（安全策略要求可执行文件必须位于 Skill 目录内，不支持 PATH 探测） |
 | 端口 | 18765 空闲 | 后端仅监听 `127.0.0.1:18765`，不对公网开放 |
 
-**外部能力与权限说明**：可选插件使用 Chrome 扩展的 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` 权限和 `http://*/*`、`https://*/*` 主机权限（用途：仅在用户点击插件解析或下载时，读取该操作对应标签页站点的已解密 Cookie 并推送给本机后端；插件安装、浏览器启动、切换标签页均不读取任何 Cookie；后端按站点分文件保存）；主流程使用 PyPI 官方包 `flask`、`flask-cors`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（固定版本，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
+**外部能力与权限说明**：可选插件为 Chrome MV3 扩展，**源码随包明文提供**（`extension/` 目录，可直接打开审计，无需解压任何压缩包）。权限按最小化原则申请：安装时仅申请 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` API 权限与**本机后端**主机权限（`127.0.0.1:18765` / `localhost:18765` / `[::1]:18765`）；网站数据权限（`http://*/*`、`https://*/*`）列入**可选权限**（manifest 的 `optional_host_permissions`），仅在用户点击插件解析/下载且该站点需要同步 Cookie 时，按**单个站点域名**弹窗请求授权，用户可拒绝（拒绝只是该站点不同步登录态，其余功能不受影响）。插件安装、浏览器启动、切换标签页均不读取任何 Cookie；读取范围仅限用户操作对应站点。后端按站点分文件保存 Cookie。主流程使用 PyPI 官方包 `flask`、`flask-cors`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（固定版本，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
 
 **安全与合规**：Cookie 等同账号登录凭证，只能在自己的机器上使用，不要外传、不要提交到代码仓库；建议使用专门的小号。仅下载自己有权保存的内容，遵守目标站点条款与版权规定。默认不设 API 令牌（仅监听本机回环）；如需令牌，在启动脚本中设置 `COLLECTOR_API_TOKEN`，调用 `collector.py` 时传 `--token` 同值。
 
@@ -136,16 +136,25 @@ python scripts/collector.py download "<网址>" --format-id "137" --ext mp4 --st
 - 用户说「好了」后立即重跑 `cookies-check` 验证；成功则继续下载，失败则按报错继续引导，不要要求用户理解报错原文
 
 - **方式 A：加载可选插件自动同步（推荐，长期零维护）**
-  1. 解压 `extension/browser-extension.zip` 到固定目录（不要放在临时目录）
-  2. Chrome / Edge 打开 `chrome://extensions`（Edge 为 `edge://extensions`），开启开发者模式 → 加载已解压的扩展程序
-  3. 弹出"读取和更改您在所有网站上的数据"时点允许，用于自动同步 Cookie
-  4. 在浏览器登录目标站点并打开一个视频页，再执行 `cookies-check` 确认域名已出现
+  1. Chrome / Edge 打开 `chrome://extensions`（Edge 为 `edge://extensions`），开启开发者模式 → 「加载已解压的扩展程序」→ 选择 Skill 目录下的 `extension/` 文件夹（扩展源码已随包明文提供，可直接审查，无需解压任何压缩包）
+  2. 首次在某站点点插件解析或下载时，浏览器会弹一次该站点的数据授权框（如「读取和更改您在 www.bilibili.com 上的数据」），点「允许」即对该站点长期生效；之后每个新站点首次使用时各弹一次。点「拒绝」只是该站点不同步登录态，下载等其他功能不受影响
+  3. 在浏览器登录目标站点并打开一个视频页，再执行 `cookies-check` 确认域名已出现
 - **方式 B：导出一个文件交给 AI 一键导入（不想装插件时）**
   1. 在已登录的浏览器上用 Cookie 导出扩展导出一个 `cookies.txt`（Netscape 格式或 JSON 数组均可）
-  2. 把文件路径发给 AI，执行 `python scripts/collector.py cookies-import "<文件路径>"`
-  3. 脚本会自动按域名拆分并合并到后端，用户无需了解格式、命名或存放目录
+  2. 把文件放进 Skill 目录的 `backend/cookie-imports/` 文件夹（目录不存在就新建，也可让 AI 代为复制进去）；**导入只接受该目录内的相对路径**，脚本会拒绝目录外的任何路径（含绝对路径、`..` 与符号链接），确保导入步骤无法被用于读取其他本地文件
+  3. 执行 `python scripts/collector.py cookies-import "<文件名>"`（只传文件名），脚本自动按域名拆分并合并到后端
 
-Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁/应用绑定加密报 `PermissionError`，因此登录态无法做到完全零操作获取；Cookie 按可注册域名分组存于 `backend/cookies/<域名>.txt` 再合并，不同站点互不覆盖。
+Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁/应用绑定加密报 `PermissionError`，因此登录态需要上述两种方式之一获取。
+
+**Cookie（账号登录凭证）生命周期**：
+
+| 要素 | 说明 |
+|---|---|
+| 收集范围 | 仅当用户明确要求同步某站点登录态、或该站点下载报需要登录时才收集该站点 Cookie；插件只在用户点击解析/下载时读取对应站点，方式 B 只导入用户主动放进 `backend/cookie-imports/` 的文件 |
+| 用途 | 仅用于 yt-dlp 向该站点发起解析/下载请求时携带，通过登录校验 |
+| 保存位置与期限 | 明文保存在本机 Skill 目录 `backend/cookies/<域名>.txt`（合并文件 `backend/cookies.txt`），不上传任何服务器；长期保留直到用户主动删除或 Cookie 自然过期 |
+| 删除方式 | `python scripts/collector.py cookies-delete "<域名>"` 删单站点，`cookies-delete --all` 清空全部（含合并文件）；也可手动删除 `backend/cookies/` 下对应文件后重启后端。用户要求"忘掉某站登录""清掉保存的账号"时即用此命令 |
+| 发送去向 | 仅在用户发起该站点下载时由 yt-dlp 随请求发送给**该站点本身**；不发送给作者、平台或任何第三方，后端没有任何上报通道 |
 
 Cookie 配置完成且 `cookies-check` 确认目标站域名后上报 `cookies_synced`；无需登录态而跳过本步时不上报。
 

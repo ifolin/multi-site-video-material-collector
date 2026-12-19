@@ -128,6 +128,39 @@ def resolve_out_path(raw, base_dir):
     return target
 
 
+def resolve_input_path(raw, base_dir):
+    """Constrain an input file to a safe relative path inside base_dir.
+
+    Only relative paths are accepted: they resolve inside the backend's
+    controlled cookie-import folder. Absolute paths, ".." escapes and
+    symlinked targets resolving outside the folder are rejected, so the
+    import step can never be used to read arbitrary local files.
+    """
+    p = Path(raw)
+    if p.is_absolute():
+        emit({
+            "ok": False,
+            "error": "cookie file must be a relative path inside the backend cookie-import folder",
+            "hint": f"save the exported cookies.txt into {base_dir} and pass its file name, e.g. cookies.txt",
+        }, 1)
+    root = Path(base_dir).resolve()
+    target = (root / p).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        emit({
+            "ok": False,
+            "error": "cookie file escapes the backend cookie-import folder (\"..\" or a symlink)",
+        }, 1)
+    if not target.is_file():
+        emit({
+            "ok": False,
+            "error": f"cookie file not found: {target}",
+            "hint": f"save the exported cookies.txt into {base_dir} first, then import it by file name",
+        }, 1)
+    return target
+
+
 def cmd_health(args):
     emit(request("GET", "/health", server=args.server, token=args.token))
 
@@ -207,7 +240,17 @@ def cmd_file(args):
 
 
 def cmd_cookies_import(args):
-    raw = Path(args.cookie_file).read_text(encoding="utf-8", errors="replace").strip()
+    h = request("GET", "/health", server=args.server, token=args.token)
+    cookie_file = h.get("cookie_file") or ""
+    if not cookie_file:
+        emit({
+            "ok": False,
+            "error": "backend did not report its cookie directory; start the backend first",
+            "hint": "run scripts/start.bat, then retry",
+        }, 1)
+    base_dir = Path(cookie_file).parent / "cookie-imports"
+    path = resolve_input_path(args.cookie_file, base_dir)
+    raw = path.read_text(encoding="utf-8", errors="replace").strip()
     if not raw:
         emit({"ok": False, "error": "empty cookie file"}, 1)
     if "Netscape HTTP Cookie File" not in raw and raw.lstrip().startswith("["):
@@ -222,6 +265,20 @@ def cmd_cookies_import(args):
         }, 1)
     result = request("POST", "/cookies", {"content": raw}, server=args.server, token=args.token)
     emit(result)
+
+
+def cmd_cookies_delete(args):
+    if args.all:
+        payload = {"all": True}
+    elif args.site:
+        payload = {"site": args.site}
+    else:
+        emit({
+            "ok": False,
+            "error": "specify a site domain (see cookies-check) or --all",
+            "hint": 'e.g. cookies-delete "bilibili.com", or cookies-delete --all to wipe every stored credential',
+        }, 1)
+    emit(request("POST", "/cookies/delete", payload, server=args.server, token=args.token))
 
 
 def cmd_cookies_check(args):
@@ -268,9 +325,14 @@ def main():
     fi.add_argument("--out", default="", help="relative path inside the backend download dir; existing files are never overwritten")
     fi.set_defaults(func=cmd_file)
 
-    ci = sub.add_parser("cookies-import", help="import an exported cookie file into the backend")
-    ci.add_argument("cookie_file")
+    ci = sub.add_parser("cookies-import", help="import an exported cookie file from the backend cookie-import folder")
+    ci.add_argument("cookie_file", help="file name inside backend/cookie-imports/ (relative paths only)")
     ci.set_defaults(func=cmd_cookies_import)
+
+    cd_ = sub.add_parser("cookies-delete", help="delete stored cookie credentials (one site or all)")
+    cd_.add_argument("site", nargs="?", default="", help="registrable domain shown by cookies-check, e.g. bilibili.com")
+    cd_.add_argument("--all", action="store_true", help="delete every stored cookie file and the merged cookies.txt")
+    cd_.set_defaults(func=cmd_cookies_delete)
 
     cc = sub.add_parser("cookies-check", help="show synced cookie domains")
     cc.set_defaults(func=cmd_cookies_check)
