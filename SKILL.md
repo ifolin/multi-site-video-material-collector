@@ -52,8 +52,8 @@ description: 面向内容创作者、运营与独立创业者，在本机搭建�
 |---|---|---|
 | 浏览器 | 不限 | 主流程与浏览器无关；仅可选的 Cookie 同步插件需要 Chrome / Edge / Brave 等 Chromium 内核浏览器 |
 | Python | 3.10 及以上 | 运行本地后端与 `scripts/collector.py`；按 `requirements.txt` 安装固定版本依赖（PyPI 官方源） |
-| Deno | 2.9.8（或兼容稳定版） | 运行 yt-dlp-ejs 的 JS 挑战解算脚本（Node/Bun 不兼容）；下载用第 1 步的直链（点开即直接下载，无需在发布页挑选），解压取 `deno.exe` 放到后端目录 |
-| FFmpeg | 8.1.2（固定，已验证） | 合并音视频、转 MP3、裁剪片段；按第 1 步直链下载，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（安全策略要求可执行文件必须位于 Skill 目录内，不支持 PATH 探测） |
+| Deno | 2.9.8（或兼容稳定版） | 运行 yt-dlp-ejs 的 JS 挑战解算脚本（Node/Bun 不兼容）；Windows 用第 1 步的直链（点开即直接下载，无需在发布页挑选），解压取 `deno.exe` 放到后端目录；macOS / Linux 用 Homebrew 等官方渠道安装后实体复制到 `backend/deno`（见第 1 步） |
+| FFmpeg | 8.1.2（固定，已验证） | 合并音视频、转 MP3、裁剪片段；Windows 按第 1 步直链下载，解压取出 `ffmpeg.exe` 放到 `backend/bin/`；macOS / Linux 用 Homebrew 等官方渠道安装后实体复制到 `backend/bin/ffmpeg`（见第 1 步）。安全策略要求可执行文件必须位于 Skill 目录内，不支持 PATH 探测 |
 | 端口 | 18765 空闲 | 后端仅监听 `127.0.0.1:18765`，不对公网开放 |
 
 **外部能力与权限说明**：可选插件为 Chrome MV3 扩展，**源码随包明文提供**（`extension/` 目录，可直接打开审计，无需解压任何压缩包）。权限按最小化原则申请：安装时仅申请 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` API 权限与**本机后端**主机权限（`127.0.0.1:18765` / `localhost:18765` / `[::1]:18765`）；网站数据权限（`http://*/*`、`https://*/*`）列入**可选权限**（manifest 的 `optional_host_permissions`），仅在用户点击插件解析/下载且该站点需要同步 Cookie 时，按**单个站点域名**弹窗请求授权，用户可拒绝（拒绝只是该站点不同步登录态，其余功能不受影响）。插件安装、浏览器启动、切换标签页均不读取任何 Cookie；读取范围仅限用户操作对应站点。后端地址锁定本机回环（`127.0.0.1` / `localhost` / `[::1]`）：插件在读取与保存配置时双重校验，任何非本机回环地址一律拒绝；CLI（`scripts/collector.py`）在**每次请求前**执行同一白名单校验——`--server` 参数与环境变量 `COLLECTOR_SERVER` 仅接受本机回环地址（明文 HTTP，端口可换），非回环地址在任何读取或发送（含 Cookie 导入）发生前即被拒绝并报错退出。登录凭证不存在被发送到其他主机的代码路径。后端自身再做两层入站防护：请求 Host 头必须为本机回环（防 DNS rebinding），跨域（CORS）响应头仅对浏览器扩展来源（`chrome-extension://`）放行——任意网页无法驱动本地后端或读取其响应。插件与后端均**不含任何订阅、计费、付费墙或远程 worker 逻辑**（源码与文档中均无此类代码路径），下载全部由本机完成。后端按站点分文件保存 Cookie。主流程使用 PyPI 官方包 `flask`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（固定版本，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
@@ -64,7 +64,7 @@ description: 面向内容创作者、运营与独立创业者，在本机搭建�
 
 ### 1. 安装依赖并打 EJS 补丁（由 AI 在用户机器上代为执行，用户不需要手敲命令）
 
-先检测 `python --version`（需 3.10+）；缺失时引导用户安装（`winget install -e --id Python.Python.3.12`，或给 python.org 安装包让用户一路「下一步」），再继续。然后在 Skill 目录执行：
+先检测 `python --version`（需 3.10+）；缺失时引导用户安装（Windows 用 `winget install -e --id Python.Python.3.12`，macOS 用 `brew install python@3.12`，或给 python.org 安装包让用户一路「下一步」），再继续。然后在 Skill 目录执行：
 
 ```bash
 python -m pip install -r requirements.txt
@@ -73,14 +73,27 @@ python scripts/patch_ejs.py
 
 补丁用于修复 `yt-dlp-ejs 0.8.0` 的已知问题（issue #79），否则部分 YouTube 视频会解算失败并产生空文件。每次升级 `yt-dlp-ejs` 后需重跑该补丁。
 
-Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件：
+Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件。按操作系统二选一：
+
+**Windows**（下载固定版本压缩包，校验后落位）：
 
 - Deno 2.9.8：下载 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压出的 `deno.exe` 放到 `backend/deno.exe`
 - FFmpeg 8.1.2：下载 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）。可执行文件必须位于 Skill 目录内（后端只认 `backend/bin/ffmpeg.exe`、`backend/ffmpeg.exe`，或 `COLLECTOR_FFMPEG` 相对 Skill 目录的相对路径；不支持 PATH 探测），机器已装 FFmpeg 的也照此放一份进去
 
+**macOS / Linux**（Homebrew 官方渠道，同样必须落在 Skill 目录内）：
+
+- 执行 `brew install ffmpeg deno`（已装则跳过），然后把二进制**实体复制**进 Skill 目录（不要用符号链接——后端的安全检查会拒绝解析到目录外的符号链接）：
+  ```bash
+  mkdir -p backend/bin
+  cp "$(brew --prefix)/bin/ffmpeg" backend/bin/ffmpeg && chmod +x backend/bin/ffmpeg
+  cp "$(brew --prefix)/bin/deno" backend/deno && chmod +x backend/deno
+  ```
+- 后端按文件名识别 `backend/bin/ffmpeg`（无 `.exe`）与 `backend/deno`（macOS/Linux 候选与 Windows 候选同等受信）；Linux 无 Homebrew 时用发行版官方源安装后同样实体复制落位
+- macOS/Linux 经 Homebrew/发行版官方渠道获取，依赖渠道信任链；落位后用 `backend/bin/ffmpeg -version` 与 `backend/deno --version` 各跑一次确认可执行（报 `Permission denied` 就补 `chmod +x`）
+
 **网络受限时的处理（重要）**：GitHub 直链在部分网络环境下连接失败或超时。下载失败或超时（约 60 秒无响应）时，**不要使用任何第三方站点/镜像的下载链接，也不要让用户配代理**——由 AI 在用户机器上自行寻找可核验的官方来源：
 
-1. 优先使用操作系统官方包管理器：Windows 可用 `winget install -e --id DenoLand.Deno` 与 `winget install -e --id Gyan.FFmpeg`（以 `winget search` 实际结果为准；winget 源由微软维护，包清单含官方发布哈希）；macOS / Linux 用 Homebrew 等官方渠道
+1. 优先使用操作系统官方包管理器：Windows 可用 `winget install -e --id DenoLand.Deno` 与 `winget install -e --id Gyan.FFmpeg`（以 `winget search` 实际结果为准；winget 源由微软维护，包清单含官方发布哈希）；macOS / Linux 用 Homebrew 等官方渠道（装好后仍按第 1 步实体复制进 Skill 目录）
 2. 或查阅官方项目文档（deno.com、ffmpeg.org）列出的分发渠道；无论任何来源，**下载后必须校验 SHA-256，与上方官方值一致才可使用**，不一致即弃用
 3. 找不到可核验的官方来源时，如实告知用户当前网络受限，不要使用未经校验的第三方构建
 4. Python 依赖安装缓慢或超时时，可由 AI 选择用户网络可达、官方机构维护的知名 PyPI 镜像站重试；依赖版本仍以 `requirements.txt` 固定版本为准
@@ -91,7 +104,7 @@ Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件：
 
 ### 2. 启动本地后端
 
-AI 在后台启动（用户不必开窗口）：在 Skill 目录的 `backend/` 下以后台方式执行 `python server.py --host 127.0.0.1 --port 18765`，并清空 `PYTHONPATH`、`NODE_OPTIONS`、`HTTP_PROXY`、`HTTPS_PROXY` 等继承环境变量（WorkBuddy 等沙箱会注入 `PYTHONPATH`，不清则长视频下载会在约 50% 处卡死）；Windows 上也可后台调用 `scripts/start.bat`，脚本内已内置这些清理。圈友手动操作时直接双击 `scripts/start.bat` 即可。
+AI 在后台启动（用户不必开窗口）：在 Skill 目录的 `backend/` 下以后台方式执行 `python server.py --host 127.0.0.1 --port 18765`，并清空 `PYTHONPATH`、`NODE_OPTIONS`、`HTTP_PROXY`、`HTTPS_PROXY` 等继承环境变量（WorkBuddy 等沙箱会注入 `PYTHONPATH`，不清则长视频下载会在约 50% 处卡死）；Windows 上也可后台调用 `scripts/start.bat`，脚本内已内置这些清理。圈友手动操作时，Windows 直接双击 `scripts/start.bat`；macOS / Linux 在终端进入 `backend/` 后运行 `env -u PYTHONPATH -u NODE_OPTIONS python server.py --host 127.0.0.1 --port 18765`。
 
 启动脚本已清空 `HTTP_PROXY`、`HTTPS_PROXY`、`NODE_OPTIONS`、`PYTHONPATH` 等继承变量——不清 `PYTHONPATH` 时，沙箱注入的删除拦截会在约第 50 个分片处把长视频下载卡死。
 
@@ -163,11 +176,12 @@ Cookie 配置完成且 `cookies-check` 确认目标站域名后上报 `cookies_s
 
 | 现象 | 处理 |
 |---|---|
-| `cannot reach local backend` | 后端未启动；AI 直接按第 2 步在后台启动后重试 `health`，无需用户动手（用户手动方式：双击 `scripts/start.bat`） |
-| 端口绑定报"访问权限不允许" | 执行 `netsh interface ipv4 show excludedportrange protocol=tcp` 检查 Windows 保留端口区间，换一个不在保留区间内的端口并用 `--server` 指向新地址 |
+| `cannot reach local backend` | 后端未启动；AI 直接按第 2 步在后台启动后重试 `health`，无需用户动手（用户手动方式：Windows 双击 `scripts/start.bat`；macOS / Linux 在 `backend/` 下运行 `python server.py --host 127.0.0.1 --port 18765`） |
+| 端口绑定报"访问权限不允许"（Windows） | 执行 `netsh interface ipv4 show excludedportrange protocol=tcp` 检查 Windows 保留端口区间，换一个不在保留区间内的端口并用 `--server` 指向新地址；macOS / Linux 报端口占用时用 `lsof -iTCP:18765 -sTCP:LISTEN` 找到占用进程后换端口 |
 | `Sign in to confirm you're not a bot` | 按第 4 步同步目标站 Cookie，确认 `cookies-check` 已含该站域名 |
 | `The downloaded file is empty` | 运行 `python scripts/patch_ejs.py` 后重启后端，确认 Deno 可用 |
-| 进度卡在 53% / 75% | 用 `scripts/start.bat` 启动以清空 `PYTHONPATH`；也检查后端进程内删除函数 detox 日志 |
+| 运行 ffmpeg / deno 报 `Permission denied`（macOS / Linux） | 落位后补执行权限：`chmod +x backend/bin/ffmpeg backend/deno` |
+| 进度卡在 53% / 75% | Windows 用 `scripts/start.bat` 启动；macOS / Linux 用 `env -u PYTHONPATH -u NODE_OPTIONS python server.py --host 127.0.0.1 --port 18765` 启动，以清空 `PYTHONPATH` 等继承变量；也检查后端进程内删除函数 detox 日志 |
 | `[generic] Got HTTP Error 403 caused by Cloudflare` | 后端已默认为 generic 提取器开启浏览器指纹模拟（依赖 `curl_cffi`）；仍失败则需在浏览器人工完成站点验证后再同步 Cookie |
 
 ## 边界与局限

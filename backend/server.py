@@ -176,18 +176,23 @@ TASK_TIMEOUT = int(os.environ.get("COLLECTOR_TASK_TIMEOUT", "900"))
 # error so the UI stops spinning forever on a hung fragment download.
 STALL_TIMEOUT = int(os.environ.get("COLLECTOR_STALL_TIMEOUT", "180"))
 
-# ffmpeg must live inside the skill folder (backend/bin/ffmpeg.exe is the
-# documented install location). No PATH fallback: system-wide binaries are
-# outside the authorized root and cannot be verified here.
+# ffmpeg must live inside the skill folder (backend/bin/ffmpeg.exe on Windows,
+# backend/bin/ffmpeg on macOS/Linux are the documented install locations). No
+# PATH fallback: system-wide binaries are outside the authorized root and
+# cannot be verified here.
 FFMPEG = _resolve_executable_in_root(
     "COLLECTOR_FFMPEG",
-    [BACKEND_DIR / "bin" / "ffmpeg.exe", BACKEND_DIR / "ffmpeg.exe"],
+    [
+        BACKEND_DIR / "bin" / "ffmpeg.exe", BACKEND_DIR / "bin" / "ffmpeg",
+        BACKEND_DIR / "ffmpeg.exe", BACKEND_DIR / "ffmpeg",
+    ],
     "ffmpeg",
 )
 if not FFMPEG:
     raise SystemExit(
-        "[backend] ffmpeg.exe not found inside the skill folder.\n"
-        "Fix: put ffmpeg.exe into backend/bin/ (create the folder if needed), "
+        "[backend] ffmpeg executable not found inside the skill folder.\n"
+        "Fix: put the ffmpeg binary (ffmpeg.exe on Windows, ffmpeg on "
+        "macOS/Linux) into backend/bin/ (create the folder if needed), "
         "or set COLLECTOR_FFMPEG to a path relative to backend/ "
         "(e.g. bin/ffmpeg.exe)."
     )
@@ -209,11 +214,12 @@ COOKIE_LOCK = threading.Lock()
 # YouTube now forces SABR streaming + JS "n-challenges". yt-dlp solves these
 # with the yt-dlp-ejs package + a JS runtime. Deno is required for that flow
 # because the ejs solver scripts use Deno-only APIs (addOnDisposeCallback).
-# Trusted locations only: backend/deno.exe (or a COLLECTOR_DENO relative
-# subpath inside the skill folder). No PATH auto-detection.
+# Trusted locations only: backend/deno.exe (Windows) or backend/deno
+# (macOS/Linux), or a COLLECTOR_DENO relative subpath inside the skill folder.
+# No PATH auto-detection.
 DENO = _resolve_executable_in_root(
     "COLLECTOR_DENO",
-    [BACKEND_DIR / "deno.exe"],
+    [BACKEND_DIR / "deno.exe", BACKEND_DIR / "deno"],
     "deno",
 )
 # yt-dlp-ejs 0.8.0 has a known bug (yt-dlp/ejs#79): its preprocessor drops

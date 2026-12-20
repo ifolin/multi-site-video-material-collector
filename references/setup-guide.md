@@ -12,18 +12,18 @@
 | yt-dlp | 2026.10.21 | PyPI / github.com/yt-dlp/yt-dlp | 站点解析、格式选择、下载 |
 | yt-dlp-ejs | 0.8.0 | PyPI / github.com/yt-dlp/ejs | JS 挑战解算脚本 |
 | curl_cffi | 0.14.0 | PyPI | generic 站点 TLS 指纹模拟，应对 Cloudflare 403 |
-| Deno | 2.9.8（固定） | 官方 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`；GitHub 不可达时按下方换源规则寻找可核验官方来源（不使用第三方镜像链接）（解压取 `deno.exe`） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`（或用 `COLLECTOR_DENO` 指定，启动时校验） |
-| FFmpeg | 8.1.2（固定，已验证） | 官方 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`；GitHub 不可达时按下方换源规则寻找可核验官方来源（如 winget `Gyan.FFmpeg`） | 音视频合并、转码、裁剪；解压取出 `ffmpeg.exe` 放到 `backend/bin/`（可执行文件必须位于 Skill 目录内） |
+| Deno | 2.9.8（固定） | Windows：官方 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（解压取 `deno.exe`）；macOS / Linux：`brew install deno` 等官方渠道，实体复制取 `deno`。GitHub 不可达时按下方换源规则寻找可核验官方来源（不使用第三方镜像链接） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`（Windows）或 `backend/deno`（macOS/Linux）（或用 `COLLECTOR_DENO` 指定目录内相对路径，启动时校验） |
+| FFmpeg | 8.1.2（固定，已验证） | Windows：官方 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`（解压取 `ffmpeg.exe`）；macOS / Linux：`brew install ffmpeg` 等官方渠道，实体复制取 `ffmpeg`。GitHub 不可达时按下方换源规则寻找可核验官方来源（如 winget `Gyan.FFmpeg`） | 音视频合并、转码、裁剪；放到 `backend/bin/`（Windows 取 `ffmpeg.exe`、macOS/Linux 取 `ffmpeg`，可执行文件必须位于 Skill 目录内，两种文件名后端同等受信） |
 
 依赖固定版本写在 `requirements.txt`。升级 `yt-dlp-ejs` 后必须重跑 `scripts/patch_ejs.py`，否则补丁会被覆盖。
 
 **AI 自动获取路径（推荐由 AI 代为执行，用户无需手敲）**：
 
-- Python 缺失时：`winget install -e --id Python.Python.3.12`，或给 python.org 安装包让用户一路「下一步」
-- Deno：下载主源（见上表），先校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压取 `deno.exe` 放到 `backend/`
-- FFmpeg：下载主源（见上表），先校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）；机器已装 FFmpeg 的也照此放一份进去（后端不探测 PATH）
-- **GitHub 直链连接失败或超时时**：不要让用户配代理，也不要使用第三方站点/镜像的下载链接；按第 1 节"网络受限时的处理"由 AI 寻找可核验的官方来源（winget 等官方包管理器优先），下载后必须校验 SHA-256，与官方值一致才可使用，不一致即弃用；Python 依赖缓慢时可由 AI 选择官方机构维护的知名 PyPI 镜像站
-- 两个压缩包合计约 153 MB，开始下载前告知用户预计等待时间
+- Python 缺失时：Windows 用 `winget install -e --id Python.Python.3.12`；macOS 用 `brew install python@3.12`；或给 python.org 安装包让用户一路「下一步」
+- Windows：Deno 下载主源（见上表）后校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压取 `deno.exe` 放到 `backend/`；FFmpeg 下载主源后校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）；机器已装 FFmpeg 的也照此放一份进去（后端不探测 PATH）
+- macOS / Linux：`brew install ffmpeg deno`（已装则跳过），然后实体复制进 Skill 目录（**不要用符号链接**——符号链接解析到目录外会被安全检查拒绝）：`mkdir -p backend/bin && cp "$(brew --prefix)/bin/ffmpeg" backend/bin/ffmpeg && chmod +x backend/bin/ffmpeg && cp "$(brew --prefix)/bin/deno" backend/deno && chmod +x backend/deno`；落位后各跑一次 `backend/bin/ffmpeg -version` 与 `backend/deno --version` 确认可执行；Linux 无 Homebrew 时用发行版官方源安装后同样实体复制落位
+- **GitHub 直链连接失败或超时时**：不要让用户配代理，也不要使用第三方站点/镜像的下载链接；按第 1 节"网络受限时的处理"由 AI 寻找可核验的官方来源（Windows 优先 winget，macOS / Linux 优先 Homebrew 等官方包管理器），Windows 下载后必须校验 SHA-256 与官方值一致，不一致即弃用；Python 依赖缓慢时可由 AI 选择官方机构维护的知名 PyPI 镜像站
+- Windows 两个压缩包合计约 153 MB，开始下载前告知用户预计等待时间
 
 ## 2. 对话式 CLI 速查
 
@@ -51,11 +51,11 @@ python scripts/collector.py cookies-delete --all
 netsh interface ipv4 show excludedportrange protocol=tcp
 ```
 
-确认某端口不在保留区间、且未被占用后，修改启动脚本的 `--port`，后续 CLI 调用统一加 `--server` 指向新端口。
+确认某端口不在保留区间、且未被占用后，修改启动脚本的 `--port`，后续 CLI 调用统一加 `--server` 指向新端口。macOS / Linux 报"Address already in use"时用 `lsof -iTCP:18765 -sTCP:LISTEN` 找到占用进程，结束它或换端口。
 
 ## 4. Cookie 机制与两种简化方式
 
-Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加密报 `PermissionError`，所以登录态需通过以下两种低成本方式之一获取：
+Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加密报 `PermissionError`；macOS 上 Chrome Cookie 受 Keychain 加密保护，直读同样不可靠。所以登录态需通过以下两种低成本方式之一获取（两种方式在 Windows 与 macOS 上均可使用）：
 
 - **方式 A（推荐）：可选插件自动同步（按需触发）**
   插件源码随包明文提供（`extension/` 目录，可直接审计）。Chrome 的 `chrome.cookies` API 读取浏览器已解密 Cookie，绕过数据库加密限制；转 Netscape 格式后 POST 到后端 `/cookies`。Chrome / Edge / Brave 均可加载；Firefox / Safari 不适用。主机权限最小化：安装时只授予本机后端（`127.0.0.1:18765`），站点数据权限按**单个站点域名**在首次使用时弹窗请求，拒绝则该站点不同步、其余功能不受影响。**仅在用户点击插件解析或下载时**读取该操作对应站点的 Cookie 并推送；插件安装、浏览器启动、切换标签页均不读取任何 Cookie。
@@ -78,8 +78,9 @@ Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加
 | `addOnDisposeCallback is not a function` | Node/Bun 不适配 EJS 解算脚本 | 使用 Deno；`ydl_base_opts()` 已绑定 `js_runtimes.deno` |
 | 进度卡在 53% / 75% | 代理或 Agent 环境经 `PYTHONPATH` 注入删除拦截，yt-dlp 删除第 50 个临时分片时被阻断 | 用 `scripts/start.bat` 清空 `PYTHONPATH` / `NODE_OPTIONS` 后重启；后端也含进程内 detox |
 | `[generic] Got HTTP Error 403 caused by Cloudflare` | generic 提取器默认不模拟浏览器 TLS 指纹 | 后端已设置 `extractor_args["generic"]["impersonate"]=[""]`（依赖 `curl_cffi`）；若仍需 `cf_clearance`，人工在浏览器完成验证后再同步 Cookie |
-| `ffmpeg not found` | `backend/bin/` 下没有 ffmpeg.exe（后端只认 Skill 目录内的可执行文件，不探测 PATH） | 把 ffmpeg.exe 放进 `backend/bin/`（目录不存在就新建），或设 `COLLECTOR_FFMPEG` 为相对 backend/ 的相对路径 |
-| Deno / FFmpeg 下载超时或连接失败（GitHub 直链） | 用户网络环境访问 GitHub 受限 | 不要使用第三方镜像链接；由 AI 寻找可核验的官方来源（优先 winget：`winget install -e --id DenoLand.Deno` / `winget install -e --id Gyan.FFmpeg`），任何来源下载后照常校验 SHA-256；Python 依赖可换官方机构维护的知名 PyPI 镜像站（见上方 AI 自动获取路径）；不要让用户配代理，也不要使用未经校验的第三方构建 |
+| `ffmpeg not found` | `backend/bin/` 下没有 ffmpeg 可执行文件（后端只认 Skill 目录内的可执行文件，不探测 PATH；Windows 认 `ffmpeg.exe`，macOS / Linux 同等认 `ffmpeg`） | Windows：把 `ffmpeg.exe` 放进 `backend/bin/`（目录不存在就新建）；macOS / Linux：`brew install ffmpeg` 后实体复制 `cp "$(brew --prefix)/bin/ffmpeg" backend/bin/ffmpeg && chmod +x backend/bin/ffmpeg`；两者也可设 `COLLECTOR_FFMPEG` 为相对 backend/ 的相对路径 |
+| 运行 ffmpeg / deno 报 `Permission denied`（macOS / Linux） | 复制落位后未补执行权限 | `chmod +x backend/bin/ffmpeg backend/deno`；用符号链接落位的先改为实体复制（符号链接解析到 Skill 目录外会被拒绝） |
+| Deno / FFmpeg 下载超时或连接失败（GitHub 直链） | 用户网络环境访问 GitHub 受限 | 不要使用第三方镜像链接；由 AI 寻找可核验的官方来源（Windows 优先 winget：`winget install -e --id DenoLand.Deno` / `winget install -e --id Gyan.FFmpeg`；macOS / Linux 优先 Homebrew 等官方包管理器，装好后实体复制落位），Windows 任何来源下载后照常校验 SHA-256；Python 依赖可换官方机构维护的知名 PyPI 镜像站（见上方 AI 自动获取路径）；不要让用户配代理，也不要使用未经校验的第三方构建 |
 | 裁剪时长不符合预期 | `-ss` 与 `-to` 组合语义错误 | 后端使用 `-ss` + `-t <duration>`，起止秒数需传 `start` 与 `end`，且 `end > start` |
 
 ## 6. 安全边界
@@ -90,5 +91,5 @@ Windows 上 yt-dlp 直读 Chrome Cookie 数据库会因文件锁 / App-Bound 加
 - Cookie 导入受控：`cookies-import` 仅接受 `backend/cookie-imports/` 内的相对路径（拒绝绝对路径、`..`、符号链接）
 - 后端仅绑定 `127.0.0.1`；Host 头必须为本机回环（防 DNS rebinding），跨域响应头仅对浏览器扩展来源（`chrome-extension://`）放行——任意网页无法驱动本地后端或读取其响应（包括用已存登录态发起的下载）；默认不启用 `COLLECTOR_API_TOKEN`，若启用需 CLI 传 `--token` 且插件设置页填一致的值
 - 扩展权限最小化：安装时仅授予本机后端主机权限与 API 权限，站点数据权限（`optional_host_permissions`）按站点运行时授权；扩展源码随包明文提供（`extension/`），可完整审计
-- 组件仅从官方来源获取（GitHub 官方发布页 / winget 等官方包管理器），不提供也不使用第三方镜像下载链接；任何来源下载后必须校验 SHA-256
+- 组件仅从官方来源获取（GitHub 官方发布页 / winget / Homebrew 等操作系统官方包管理器），不提供也不使用第三方镜像下载链接；Windows 下载后必须校验 SHA-256
 - 仅采集自己有权保存的内容，遵守目标站点服务条款与版权规定
