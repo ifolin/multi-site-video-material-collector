@@ -12,8 +12,8 @@
 | yt-dlp | 2026.10.21 | PyPI / github.com/yt-dlp/yt-dlp | 站点解析、格式选择、下载 |
 | yt-dlp-ejs | 0.8.0 | PyPI / github.com/yt-dlp/ejs | JS 挑战解算脚本 |
 | curl_cffi | 0.14.0 | PyPI | generic 站点 TLS 指纹模拟，应对 Cloudflare 403 |
-| Deno | 2.9.8（固定） | Windows：官方 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（解压取 `deno.exe`）；macOS / Linux：`brew install deno` 等官方渠道，实体复制取 `deno`。GitHub 不可达时按下方换源规则寻找可核验官方来源（不使用第三方镜像链接） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`（Windows）或 `backend/deno`（macOS/Linux）（或用 `COLLECTOR_DENO` 指定目录内相对路径，启动时校验） |
-| FFmpeg | 8.1.2（固定，已验证） | Windows：官方 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`（解压取 `ffmpeg.exe`）；macOS / Linux：`brew install ffmpeg` 等官方渠道，实体复制取 `ffmpeg`。GitHub 不可达时按下方换源规则寻找可核验官方来源（如 winget `Gyan.FFmpeg`） | 音视频合并、转码、裁剪；放到 `backend/bin/`（Windows 取 `ffmpeg.exe`、macOS/Linux 取 `ffmpeg`，可执行文件必须位于 Skill 目录内，两种文件名后端同等受信） |
+| Deno | Windows 固定 2.9.8；macOS / Linux 用 Homebrew 等官方渠道当前稳定版 | Windows：官方 `https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip`，SHA-256 `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（解压取 `deno.exe`）；macOS / Linux：`brew install deno` 等官方渠道，实体复制取 `deno`。GitHub 不可达时按下方换源规则寻找可核验官方来源（不使用第三方镜像链接） | 运行 EJS 解算脚本（Node/Bun 不兼容）；放到 `backend/deno.exe`（Windows）或 `backend/deno`（macOS/Linux）（或用 `COLLECTOR_DENO` 指定目录内相对路径，启动时校验） |
+| FFmpeg | Windows 固定 8.1.2；macOS / Linux 用 Homebrew 等官方渠道当前稳定版 | Windows：官方 `https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip`，SHA-256 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`（解压取 `ffmpeg.exe`）；macOS / Linux：`brew install ffmpeg` 等官方渠道，实体复制取 `ffmpeg`。GitHub 不可达时按下方换源规则寻找可核验官方来源（如 winget `Gyan.FFmpeg`） | 音视频合并、转码、裁剪；放到 `backend/bin/`（Windows 取 `ffmpeg.exe`、macOS/Linux 取 `ffmpeg`，可执行文件必须位于 Skill 目录内，两种文件名后端同等受信） |
 
 依赖固定版本写在 `requirements.txt`。升级 `yt-dlp-ejs` 后必须重跑 `scripts/patch_ejs.py`，否则补丁会被覆盖。
 
@@ -22,8 +22,9 @@
 - Python 缺失时：Windows 用 `winget install -e --id Python.Python.3.12`；macOS 用 `brew install python@3.12`；或给 python.org 安装包让用户一路「下一步」
 - Windows：Deno 下载主源（见上表）后校验 SHA-256 = `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf`（不一致则换源重下，不得跳过校验），解压取 `deno.exe` 放到 `backend/`；FFmpeg 下载主源后校验 SHA-256 = `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`，解压取出 `ffmpeg.exe` 放到 `backend/bin/`（目录不存在就新建）；机器已装 FFmpeg 的也照此放一份进去（后端不探测 PATH）
 - macOS / Linux：`brew install ffmpeg deno`（已装则跳过），然后实体复制进 Skill 目录（**不要用符号链接**——符号链接解析到目录外会被安全检查拒绝）：`mkdir -p backend/bin && cp "$(brew --prefix)/bin/ffmpeg" backend/bin/ffmpeg && chmod +x backend/bin/ffmpeg && cp "$(brew --prefix)/bin/deno" backend/deno && chmod +x backend/deno`；落位后各跑一次 `backend/bin/ffmpeg -version` 与 `backend/deno --version` 确认可执行；Linux 无 Homebrew 时用发行版官方源安装后同样实体复制落位
-- **GitHub 直链连接失败或超时时**：不要让用户配代理，也不要使用第三方站点/镜像的下载链接；按第 1 节"网络受限时的处理"由 AI 寻找可核验的官方来源（Windows 优先 winget，macOS / Linux 优先 Homebrew 等官方包管理器），Windows 下载后必须校验 SHA-256 与官方值一致，不一致即弃用；Python 依赖缓慢时可由 AI 选择官方机构维护的知名 PyPI 镜像站
+- **GitHub 直链连接失败或超时时**：不要让用户配代理，也不要使用第三方站点/镜像的下载链接；按第 1 节"网络受限时的处理"由 AI 寻找可核验的官方来源（Windows 优先 winget，macOS / Linux 优先 Homebrew 等官方包管理器），Windows 下载后必须校验 SHA-256 与官方值一致，不一致即弃用；macOS / Linux 经官方包管理器安装的版本由渠道决定，无固定哈希可比对，以渠道信任链为准并落位后跑 `-version` 确认；Python 依赖缓慢时可由 AI 选择官方机构维护的知名 PyPI 镜像站
 - Windows 两个压缩包合计约 153 MB，开始下载前告知用户预计等待时间
+- macOS / Linux 真机验证记录：已在 Apple Silicon Mac（macOS 27.2.1 / arm64）跑通——Homebrew 安装 ffmpeg 9.1 / deno 2.9.9 / Python 3.12.16，按上述方式实体复制落位并 chmod，后端启动日志确认解析 `backend/bin/ffmpeg`，health 返回 `ok`，B 站视频下载落盘为合法 MP4；Windows 侧仍用固定版本 8.1.2 / 2.9.8，两平台按各自渠道取用
 
 ## 2. 对话式 CLI 速查
 

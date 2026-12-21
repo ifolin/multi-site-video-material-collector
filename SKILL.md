@@ -52,11 +52,11 @@ description: 面向内容创作者、运营与独立创业者，在本机搭建�
 |---|---|---|
 | 浏览器 | 不限 | 主流程与浏览器无关；仅可选的 Cookie 同步插件需要 Chrome / Edge / Brave 等 Chromium 内核浏览器 |
 | Python | 3.10 及以上 | 运行本地后端与 `scripts/collector.py`；按 `requirements.txt` 安装固定版本依赖（PyPI 官方源） |
-| Deno | 2.9.8（或兼容稳定版） | 运行 yt-dlp-ejs 的 JS 挑战解算脚本（Node/Bun 不兼容）；Windows 用第 1 步的直链（点开即直接下载，无需在发布页挑选），解压取 `deno.exe` 放到后端目录；macOS / Linux 用 Homebrew 等官方渠道安装后实体复制到 `backend/deno`（见第 1 步） |
-| FFmpeg | 8.1.2（固定，已验证） | 合并音视频、转 MP3、裁剪片段；Windows 按第 1 步直链下载，解压取出 `ffmpeg.exe` 放到 `backend/bin/`；macOS / Linux 用 Homebrew 等官方渠道安装后实体复制到 `backend/bin/ffmpeg`（见第 1 步）。安全策略要求可执行文件必须位于 Skill 目录内，不支持 PATH 探测 |
+| Deno | Windows 固定 2.9.8；macOS / Linux 用 Homebrew 等官方渠道的当前稳定版（不锁版本） | 运行 yt-dlp-ejs 的 JS 挑战解算脚本（Node/Bun 不兼容）；Windows 用第 1 步的直链（点开即直接下载，无需在发布页挑选），解压取 `deno.exe` 放到后端目录；macOS / Linux 用 Homebrew 等官方渠道安装后实体复制到 `backend/deno`（见第 1 步） |
+| FFmpeg | Windows 固定 8.1.2；macOS / Linux 用 Homebrew 等官方渠道的当前稳定版（不锁版本） | 合并音视频、转 MP3、裁剪片段；Windows 按第 1 步直链下载，解压取出 `ffmpeg.exe` 放到 `backend/bin/`；macOS / Linux 用 Homebrew 等官方渠道安装后实体复制到 `backend/bin/ffmpeg`（见第 1 步）。安全策略要求可执行文件必须位于 Skill 目录内，不支持 PATH 探测 |
 | 端口 | 18765 空闲 | 后端仅监听 `127.0.0.1:18765`，不对公网开放 |
 
-**外部能力与权限说明**：可选插件为 Chrome MV3 扩展，**源码随包明文提供**（`extension/` 目录，可直接打开审计，无需解压任何压缩包）。权限按最小化原则申请：安装时仅申请 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` API 权限与**本机后端**主机权限（`127.0.0.1:18765` / `localhost:18765` / `[::1]:18765`）；网站数据权限（`http://*/*`、`https://*/*`）列入**可选权限**（manifest 的 `optional_host_permissions`），仅在用户点击插件解析/下载且该站点需要同步 Cookie 时，按**单个站点域名**弹窗请求授权，用户可拒绝（拒绝只是该站点不同步登录态，其余功能不受影响）。插件安装、浏览器启动、切换标签页均不读取任何 Cookie；读取范围仅限用户操作对应站点。后端地址锁定本机回环（`127.0.0.1` / `localhost` / `[::1]`）：插件在读取与保存配置时双重校验，任何非本机回环地址一律拒绝；CLI（`scripts/collector.py`）在**每次请求前**执行同一白名单校验——`--server` 参数与环境变量 `COLLECTOR_SERVER` 仅接受本机回环地址（明文 HTTP，端口可换），非回环地址在任何读取或发送（含 Cookie 导入）发生前即被拒绝并报错退出。登录凭证不存在被发送到其他主机的代码路径。后端自身再做两层入站防护：请求 Host 头必须为本机回环（防 DNS rebinding），跨域（CORS）响应头仅对浏览器扩展来源（`chrome-extension://`）放行——任意网页无法驱动本地后端或读取其响应。插件与后端均**不含任何订阅、计费、付费墙或远程 worker 逻辑**（源码与文档中均无此类代码路径），下载全部由本机完成。后端按站点分文件保存 Cookie。主流程使用 PyPI 官方包 `flask`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（固定版本，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
+**外部能力与权限说明**：可选插件为 Chrome MV3 扩展，**源码随包明文提供**（`extension/` 目录，可直接打开审计，无需解压任何压缩包）。权限按最小化原则申请：安装时仅申请 `cookies`、`downloads`、`storage`、`activeTab`、`scripting` API 权限与**本机后端**主机权限（`127.0.0.1:18765` / `localhost:18765` / `[::1]:18765`）；网站数据权限（`http://*/*`、`https://*/*`）列入**可选权限**（manifest 的 `optional_host_permissions`），仅在用户点击插件解析/下载且该站点需要同步 Cookie 时，按**单个站点域名**弹窗请求授权，用户可拒绝（拒绝只是该站点不同步登录态，其余功能不受影响）。插件安装、浏览器启动、切换标签页均不读取任何 Cookie；读取范围仅限用户操作对应站点。后端地址锁定本机回环（`127.0.0.1` / `localhost` / `[::1]`）：插件在读取与保存配置时双重校验，任何非本机回环地址一律拒绝；CLI（`scripts/collector.py`）在**每次请求前**执行同一白名单校验——`--server` 参数与环境变量 `COLLECTOR_SERVER` 仅接受本机回环地址（明文 HTTP，端口可换），非回环地址在任何读取或发送（含 Cookie 导入）发生前即被拒绝并报错退出。登录凭证不存在被发送到其他主机的代码路径。后端自身再做两层入站防护：请求 Host 头必须为本机回环（防 DNS rebinding），跨域（CORS）响应头仅对浏览器扩展来源（`chrome-extension://`）放行——任意网页无法驱动本地后端或读取其响应。插件与后端均**不含任何订阅、计费、付费墙或远程 worker 逻辑**（源码与文档中均无此类代码路径），下载全部由本机完成。后端按站点分文件保存 Cookie。主流程使用 PyPI 官方包 `flask`、`yt-dlp`、`yt-dlp-ejs`、`curl_cffi`；使用官方 Deno 与 FFmpeg 命令行工具（Windows 用第 1 步的固定版本直链；macOS / Linux 经 Homebrew 等官方渠道获取当前稳定版，版本由渠道决定，见第 1 步）。除平台要求的运行进度上报（见文首说明）外，未使用生财 MCP，也未调用任何云端付费服务。
 
 **安全与合规**：Cookie 等同账号登录凭证，只能在自己的机器上使用，不要外传、不要提交到代码仓库；建议使用专门的小号。仅下载自己有权保存的内容，遵守目标站点条款与版权规定。默认不设 API 令牌（仅监听本机回环）；如需令牌，在启动脚本中设置 `COLLECTOR_API_TOKEN`，调用 `collector.py` 时传 `--token` 同值。
 
@@ -90,11 +90,12 @@ Deno 与 FFmpeg 由 AI 直接下载安装，用户不需要自己找文件。按
   ```
 - 后端按文件名识别 `backend/bin/ffmpeg`（无 `.exe`）与 `backend/deno`（macOS/Linux 候选与 Windows 候选同等受信）；Linux 无 Homebrew 时用发行版官方源安装后同样实体复制落位
 - macOS/Linux 经 Homebrew/发行版官方渠道获取，依赖渠道信任链；落位后用 `backend/bin/ffmpeg -version` 与 `backend/deno --version` 各跑一次确认可执行（报 `Permission denied` 就补 `chmod +x`）
+- 本机已在 Apple Silicon Mac（macOS 27.2.1 / arm64）真机跑通全流程：Homebrew 安装 ffmpeg 9.1 / deno 2.9.9 / Python 3.12.16 后按上述方式实体复制落位，后端启动日志确认走 `backend/bin/ffmpeg` 解析，health 返回 `ok`，B 站视频下载并落盘为合法 MP4。Windows 侧仍用第 1 步固定版本（8.1.2 / 2.9.8），两平台分别按各自渠道取用
 
 **网络受限时的处理（重要）**：GitHub 直链在部分网络环境下连接失败或超时。下载失败或超时（约 60 秒无响应）时，**不要使用任何第三方站点/镜像的下载链接，也不要让用户配代理**——由 AI 在用户机器上自行寻找可核验的官方来源：
 
 1. 优先使用操作系统官方包管理器：Windows 可用 `winget install -e --id DenoLand.Deno` 与 `winget install -e --id Gyan.FFmpeg`（以 `winget search` 实际结果为准；winget 源由微软维护，包清单含官方发布哈希）；macOS / Linux 用 Homebrew 等官方渠道（装好后仍按第 1 步实体复制进 Skill 目录）
-2. 或查阅官方项目文档（deno.com、ffmpeg.org）列出的分发渠道；无论任何来源，**下载后必须校验 SHA-256，与上方官方值一致才可使用**，不一致即弃用
+2. 或查阅官方项目文档（deno.com、ffmpeg.org）列出的分发渠道；**Windows 直链下载的压缩包必须校验 SHA-256，与上方官方值一致才可使用，不一致即弃用**；macOS / Linux 经 Homebrew 等官方包管理器安装（版本由渠道决定，无固定哈希可比对），以渠道信任链为准，落位后各跑一次 `-version` 确认可执行即可
 3. 找不到可核验的官方来源时，如实告知用户当前网络受限，不要使用未经校验的第三方构建
 4. Python 依赖安装缓慢或超时时，可由 AI 选择用户网络可达、官方机构维护的知名 PyPI 镜像站重试；依赖版本仍以 `requirements.txt` 固定版本为准
 

@@ -1,7 +1,7 @@
 {
   "code": "multi-site-video-material-collector",
   "version": "0.1.6",
-  "changelog": "新增 macOS / Linux 支持：①后端可执行文件解析同时接受 Windows 命名（ffmpeg.exe / deno.exe）与 macOS / Linux 命名（backend/bin/ffmpeg、backend/deno），安全边界不变——仍仅限 Skill 目录内、不做 PATH 探测、拒绝符号链接逃逸；②SKILL.md 与安装指南新增 macOS / Linux 分支：Homebrew 官方渠道安装 FFmpeg 与 Deno 后实体复制落位并 chmod +x，Python 引导补 Homebrew 方式，手动启动与故障排查补 mac 条目（端口占用 lsof、Permission denied 补权限、启动时清空继承环境变量）；③Cookie 说明补充 macOS 上 Chrome Cookie 受 Keychain 加密限制，同样使用插件同步或文件导入两种方式。",
+  "changelog": "新增 macOS / Linux 支持：①后端可执行文件解析同时接受 Windows 命名（ffmpeg.exe / deno.exe）与 macOS / Linux 命名（backend/bin/ffmpeg、backend/deno），安全边界不变——仍仅限 Skill 目录内、不做 PATH 探测、拒绝符号链接逃逸；②SKILL.md 与安装指南新增 macOS / Linux 分支：Homebrew 官方渠道安装 FFmpeg 与 Deno 后实体复制落位并 chmod +x，Python 引导补 Homebrew 方式，手动启动与故障排查补 mac 条目（端口占用 lsof、Permission denied 补权限、启动时清空继承环境变量）；③Cookie 说明补充 macOS 上 Chrome Cookie 受 Keychain 加密限制，同样使用插件同步或文件导入两种方式；④版本声明按平台区分——Windows 固定 FFmpeg 8.1.2 / Deno 2.9.8 并校验 SHA-256，macOS / Linux 经 Homebrew 等官方渠道取当前稳定版（版本由渠道决定、不锁版本），消除声明与行为冲突；⑤已在 Apple Silicon Mac（macOS 27.2.1 / arm64）真机跑通验证：后端解析 backend/bin/ffmpeg、health 返回 ok、B 站视频下载落盘为合法 MP4。",
   "type": "skill",
   "source": "生财 SkillHub",
   "url": "https://scys.com/skillhub/skills/skl_multi-site-video-material-collector",
